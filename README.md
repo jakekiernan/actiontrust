@@ -4,19 +4,11 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jakekiernan/actiontrust/badge)](https://scorecard.dev/viewer/?uri=github.com/jakekiernan/actiontrust)
 
-actiontrust finds GitHub Actions jobs that can assume a cloud role even though the repository, environment, or branch behind that trust is weakly protected. It is aimed at the gap between a cloud OIDC trust policy and the GitHub settings that decide who can mint a matching token.
+actiontrust finds GitHub Actions jobs that can assume a cloud role even though the repository, environment, or branch behind that trust is weakly protected.
 
-A role can look pinned to `prod` while `prod` has no required reviewers, or while `pull_request_target` can reach a job with `id-token: write`. Workflow scanners such as [zizmor](https://zizmor.sh/) and cloud OIDC scanners such as [Rezonate github-oidc-checker](https://github.com/Rezonate-io/github-oidc-checker) and [TinderSec oidc-scanner-aws](https://github.com/TinderSec/oidc-scanner-aws) usually inspect one side. actiontrust is designed to correlate both sides into one graph.
+A role can allow `repo:example-org/payments-api:environment:prod` while `prod` has no required reviewers, or while `pull_request_target` can reach a job with `id-token: write`. Workflow scanners and cloud OIDC scanners usually inspect one side. actiontrust joins both sides.
 
-AWS is the first cloud target. GCP Workload Identity Federation is planned later.
-
-## Status
-
-`actiontrust scan` reads a Terraform plan and an offline GitHub fixture directory, ranks findings, and can emit JSON or SARIF. `make demo` runs that path on the synthetic fixtures.
-
-- Design: [docs/design.md](docs/design.md)
-- Threat model: [docs/threat-model.md](docs/threat-model.md)
-- Fixtures: [testdata/fixtures/README.md](testdata/fixtures/README.md)
+AWS IAM is the primary cloud target. GCP Workload Identity Federation provider conditions and service-account bindings are checked from Terraform plans.
 
 ## Quickstart
 
@@ -25,14 +17,59 @@ Requires Go 1.24 or later.
 ```bash
 git clone https://github.com/jakekiernan/actiontrust.git
 cd actiontrust
-make build
-./bin/actiontrust --help
-./bin/actiontrust version
-make test
-make vet
+make demo
 ```
 
-`make lint` requires [golangci-lint](https://golangci-lint.run/) v2.16.0. `make vuln` runs govulncheck v1.11.0 and may download Go 1.26.12 for that scanner. `make demo` is still a placeholder until the Week 3 reporters land.
+`make demo` scans the synthetic vulnerable fixture, prints findings and a proposed trust diff, then scans the well-scoped fixture.
+
+Example output from the vulnerable fixture:
+
+```text
+AT003 high allow admin
+  sub wildcard is broader than one repository, ref, or environment
+  role: arn:aws:iam::123456789012:role/payments-deploy
+AT006 high allow admin
+  Environment subject is not gated by required reviewers, or admins can bypass, or self-review is allowed
+  path: .github/workflows/release.yml deploy
+AT008 high allow admin
+  Untrusted trigger can reach a job with id-token: write that matches a role
+  path: .github/workflows/release.yml deploy
+```
+
+Scan a plan and an offline GitHub fixture directory:
+
+```bash
+./bin/actiontrust scan \
+  --plan testdata/fixtures/terraform/plan-json/vulnerable-legacy-wildcard.json \
+  --github-dir testdata/fixtures/scenarios/weak-environment-admin-role/github \
+  --format sarif
+```
+
+`--format` is `text`, `json`, or `sarif`. `--aws` reads live IAM with the default credential chain and the policy in [docs/aws-readonly-policy.json](docs/aws-readonly-policy.json).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  TF[Terraform plan] --> Collect
+  GH[GitHub fixtures or API] --> Collect
+  AWS[Read-only IAM] --> Collect
+  Collect --> Match[Claim matching]
+  Match --> Rules
+  Rules --> Rank
+  Rank --> Out[CLI / JSON / SARIF]
+  Rank --> Diff[Trust diff]
+```
+
+## Docs
+
+- [docs/design.md](docs/design.md)
+- [docs/threat-model.md](docs/threat-model.md)
+- [docs/verify-release.md](docs/verify-release.md)
+- [examples/](examples/)
+- [testdata/fixtures/README.md](testdata/fixtures/README.md)
+
+`make lint` requires [golangci-lint](https://golangci-lint.run/) v2.16.0. `make vuln` runs govulncheck v1.11.0 and may download Go 1.26.12.
 
 ## License
 

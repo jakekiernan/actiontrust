@@ -1,6 +1,6 @@
 # actiontrust design
 
-Architecture, claim matching, and the tradeoffs behind them. The Terraform plan parser, GitHub collector, claim matcher, and core rules are implemented. Ranking, reports, and live AWS collection come later.
+Architecture, claim matching, and the tradeoffs behind them. The scanner collects Terraform and GitHub inputs, matches claims, ranks findings, and can read live IAM. GCP provider conditions are checked from the same plan.
 
 All examples use synthetic identifiers: AWS account `123456789012`, organization `example-org`, repository `payments-api`.
 
@@ -53,7 +53,7 @@ GitHub also changed the default OIDC `sub` claim. Repositories created after 15 
 
 - Replacing zizmor as a general GitHub Actions auditor. actiontrust consumes workflow facts that affect OIDC reachability.
 - Auto-applying IAM or GitHub changes.
-- Supporting every cloud in the MVP. AWS is first. GCP Workload Identity Federation is later.
+- Supporting every cloud in the MVP. AWS is first. GCP Workload Identity Federation checks cover provider `attribute_condition` and service-account impersonation bindings in Terraform plans.
 - Full IAM policy simulation, including every SCP, permission boundary, and session-policy interaction, in the first release.
 - GitHub Enterprise Server. Immutable subject claims are documented as unavailable on GHES.
 - Executing untrusted workflow code or requesting live OIDC tokens during a scan.
@@ -568,4 +568,4 @@ Revisit CEL only if users need repo-local custom rules after the MVP.
 - W5: GCP WIF or immutable-subject migration helper, demo script, blog draft
 - W6: polish
 
-Ranking, SARIF, JSON, the scan CLI, and Terraform trust diffs are in. Live AWS collection is next.
+The offline scan, live IAM collector, GitHub Action, GCP WIF checks, and immutable-subject transition helper are in the stacked pull requests. A tagged v0.1.0 release is a manual step after merge.

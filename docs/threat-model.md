@@ -311,7 +311,7 @@ Controls:
 - The `pull_request_target` subject formula remains unverified in GitHub's OIDC reference. Until it is verified, those jobs stay `unknown` when they have no environment.
 - A required reviewer can approve a malicious change. actiontrust reports the absence of a gate; it does not model reviewer judgment.
 - A compromised maintainer who can change both the workflow and the trust policy in one reviewed change can still introduce a path. actiontrust makes that path visible at review time; it does not replace review.
-- GHES and non-AWS clouds are out of MVP scope.
+- GHES is out of scope. GCP checks cover Terraform WIF configuration, not live GCP IAM collection.
 - Scorecard and license badges reflect the default branch after merge. They are not evidence about an unmerged pull request.
 
 ## Review questions
