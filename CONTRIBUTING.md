@@ -1,6 +1,6 @@
 # Contributing
 
-Week 1 has the Terraform plan parser. Discuss changes to claim matching, unknown handling, or trust-policy evaluation against [docs/design.md](docs/design.md) and [docs/threat-model.md](docs/threat-model.md) before implementing them.
+Discuss changes to claim matching, unknown handling, or trust-policy evaluation against [docs/design.md](docs/design.md) and [docs/threat-model.md](docs/threat-model.md) before implementing them.
 
 ## Development
 
@@ -10,6 +10,7 @@ make vet
 make test
 make lint
 make vuln
+make demo
 ```
 
 `make lint` requires golangci-lint v2.16.0:

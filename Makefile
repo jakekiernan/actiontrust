@@ -21,6 +21,7 @@ test:
 cover:
 	$(GO) test -coverprofile=coverage.out ./...
 	$(GO) tool cover -func=coverage.out
+	$(GO) tool cover -html=coverage.out -o coverage.html
 
 vet:
 	$(GO) vet ./...

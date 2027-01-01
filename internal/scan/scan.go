@@ -76,7 +76,10 @@ func Run(opts Options) (Result, error) {
 	findings := rules.RankFindings(rules.Evaluate(github, awsInv, matches), awsInv.Roles)
 	findings = append(findings, rules.EvaluateGCP(gcpInv, github)...)
 	fixes := report.ProposeFixes(github, awsInv, matches)
-	migration, _ := migrate.Subjects(github.Repository, awsInv)
+	migration, err := migrate.Subjects(github.Repository, awsInv)
+	if err != nil {
+		migration = migrate.Plan{}
+	}
 	return Result{
 		Snapshot:  collect.Snapshot{AWS: awsInv, GCP: gcpInv, GitHub: github},
 		Matches:   matches,
