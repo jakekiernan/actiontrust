@@ -16,6 +16,7 @@ jobs:
   test:
     name: vet, lint, test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -30,6 +31,9 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: gofmt
+        run: make fmt-check
+
       - name: go vet
         run: go vet ./...
 
@@ -40,4 +44,12 @@ jobs:
           args: --timeout=5m
 
       - name: go test
-        run: go test ./...
+        run: go test -coverprofile=coverage.out ./...
+
+      - name: govulncheck
+        # govulncheck v1.11.0 requires Go 1.26 to build. The module still
+        # targets Go 1.24, and setup-go sets GOTOOLCHAIN=local, so this step
+        # selects a newer toolchain only for the scanner.
+        env:
+          GOTOOLCHAIN: go1.26.0
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

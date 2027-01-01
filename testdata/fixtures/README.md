@@ -28,6 +28,11 @@ testdata/fixtures/
     renamed-or-transferred-repo/
     orphaned-role/
     unsupported-condition-unknown/
+    pull-request-target-environment-subject/
+    pull-request-target-subject-unknown/
+    workflow-run-default-branch-subject/
+    auto-created-environment/
+    negated-iam-condition/
   golden/
     cli/
     json/
@@ -39,6 +44,10 @@ testdata/fixtures/
 - Cover both GitHub subject formats on otherwise identical trust policies.
 - Include a rename or transfer case where the repository ID stays the same and the owner ID changes.
 - Include an unsupported IAM condition that must produce `unknown`.
+- Include a `StringNotEquals` trust condition with multiple values, which IAM evaluates as NOR.
+- Include a `pull_request_target` job with `environment: prod`, whose subject is the environment subject.
+- Include a `pull_request_target` job with no environment, whose subject stays `unknown` until the formula is verified.
+- Include a `workflow_run` job with no environment that can mint the default-branch subject.
 - Keep `make demo` able to run the happy-path and at least one high-severity path fully offline.
 
 ## Naming
