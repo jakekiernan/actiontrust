@@ -1,0 +1,12 @@
+{
+  "owner": "example-org",
+  "name": "payments-api",
+  "id": 2002,
+  "owner_id": 1001,
+  "default_branch": "main",
+  "visibility": "public",
+  "default_workflow_permissions": "read",
+  "permissions_known": true,
+  "fork_write_tokens": false,
+  "fork_write_tokens_known": true
+}

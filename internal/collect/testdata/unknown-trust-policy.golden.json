@@ -19,5 +19,23 @@
       }
     ],
     "providers": []
+  },
+  "github": {
+    "repository": {
+      "owner": "",
+      "name": "",
+      "id": 0,
+      "owner_id": 0,
+      "default_branch": "",
+      "use_immutable_subject": false,
+      "use_default_subject": false,
+      "subject_known": false,
+      "permissions_known": false,
+      "fork_write_tokens": false,
+      "fork_write_tokens_known": false
+    },
+    "workflows": null,
+    "environments": null,
+    "protections": null
   }
 }

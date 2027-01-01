@@ -298,7 +298,7 @@ Threats:
 
 Controls:
 
-- No third-party Go modules yet.
+- Direct dependencies stay small. Workflow YAML uses `gopkg.in/yaml.v3`.
 - `govulncheck` against the standard library and any future modules.
 - SHA-pinned Actions.
 - Dependabot for Actions and Go modules.

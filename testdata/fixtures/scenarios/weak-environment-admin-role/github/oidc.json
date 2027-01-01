@@ -1,0 +1,5 @@
+{
+  "use_default": true,
+  "use_immutable_subject": false,
+  "sub_claim_prefix": "repo:example-org/payments-api"
+}
