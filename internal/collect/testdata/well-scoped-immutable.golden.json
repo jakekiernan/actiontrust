@@ -1,0 +1,104 @@
+{
+  "aws": {
+    "roles": [
+      {
+        "address": "aws_iam_role.deploy",
+        "name": {
+          "value": "payments-deploy"
+        },
+        "arn": {
+          "value": "arn:aws:iam::123456789012:role/payments-deploy"
+        },
+        "trust": {
+          "statements": [
+            {
+              "effect": "Allow",
+              "principals": {
+                "federated": [
+                  "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+                ]
+              },
+              "not_principals": {},
+              "actions": [
+                "sts:AssumeRoleWithWebIdentity"
+              ],
+              "conditions": [
+                {
+                  "operator": "StringEquals",
+                  "key": "token.actions.githubusercontent.com:aud",
+                  "values": [
+                    "sts.amazonaws.com"
+                  ]
+                },
+                {
+                  "operator": "StringEquals",
+                  "key": "token.actions.githubusercontent.com:repository_id",
+                  "values": [
+                    "2002"
+                  ]
+                },
+                {
+                  "operator": "StringEquals",
+                  "key": "token.actions.githubusercontent.com:repository_owner_id",
+                  "values": [
+                    "1001"
+                  ]
+                },
+                {
+                  "operator": "StringEquals",
+                  "key": "token.actions.githubusercontent.com:sub",
+                  "values": [
+                    "repo:example-org@1001/payments-api@2002:environment:prod"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "permissions": {
+          "boundary": {},
+          "managed": [
+            {
+              "arn": {
+                "value": "arn:aws:iam::123456789012:policy/payments-deploy"
+              },
+              "name": {
+                "value": "payments-deploy"
+              },
+              "document": {
+                "statements": [
+                  {
+                    "effect": "Allow",
+                    "actions": [
+                      "s3:PutObject"
+                    ],
+                    "resources": [
+                      "arn:aws:s3:::example-payments-artifacts/*"
+                    ]
+                  }
+                ]
+              },
+              "source": "aws_iam_role_policy_attachment.deploy"
+            }
+          ]
+        }
+      }
+    ],
+    "providers": [
+      {
+        "address": "aws_iam_openid_connect_provider.github",
+        "arn": {
+          "value": "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+        },
+        "url": {
+          "value": "https://token.actions.githubusercontent.com"
+        },
+        "client_ids": {
+          "values": [
+            "sts.amazonaws.com"
+          ]
+        }
+      }
+    ]
+  }
+}

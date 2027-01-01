@@ -1,6 +1,6 @@
 # Fixture layout plan
 
-Milestone 0 defines the layout. Fixture files themselves land with the collectors.
+Week 1 adds the Terraform plan fixtures and a first set of GitHub and scenario files. The Terraform parser reads `terraform/plan-json/`. GitHub fixtures are present for later collectors and are not parsed yet.
 
 All fixtures are synthetic. Use fake account IDs such as `123456789012` and fake repositories such as `example-org/payments-api`. Never copy live IAM policies, tokens, or employer data.
 

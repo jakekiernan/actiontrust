@@ -1,0 +1,48 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.8",
+  "planned_values": {
+    "root_module": {
+      "child_modules": [
+        {
+          "address": "module.payments",
+          "resources": [
+            {
+              "address": "module.payments.aws_iam_role.deploy",
+              "mode": "managed",
+              "type": "aws_iam_role",
+              "name": "deploy",
+              "values": {
+                "name": "payments-deploy",
+                "arn": "arn:aws:iam::123456789012:role/payments-deploy",
+                "assume_role_policy": {
+                  "Version": "2012-10-17",
+                  "Statement": {
+                    "Effect": "Allow",
+                    "Principal": {
+                      "Federated": "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+                    },
+                    "Action": "sts:AssumeRoleWithWebIdentity",
+                    "Condition": {
+                      "StringEquals": {
+                        "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+                        "token.actions.githubusercontent.com:sub": "repo:example-org/payments-api:environment:prod"
+                      }
+                    }
+                  }
+                },
+                "inline_policy": [
+                  {
+                    "name": "read-artifacts",
+                    "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\"],\"Resource\":\"arn:aws:s3:::example-payments-artifacts/*\"}]}"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "resource_changes": []
+}

@@ -12,11 +12,11 @@ AWS is the first cloud target. GCP Workload Identity Federation is planned later
 
 ## Status
 
-Milestone 0 is a design and skeleton release for review. Collectors, claim matching, rules, and reports are not implemented yet. The CLI builds and prints help; it does not scan.
+Week 1 adds a Terraform plan JSON parser and synthetic fixtures. GitHub collection, claim matching, rules, and reports are not implemented yet. The CLI builds and prints help; it does not scan.
 
 - Design: [docs/design.md](docs/design.md)
 - Threat model: [docs/threat-model.md](docs/threat-model.md)
-- Fixture layout plan: [testdata/fixtures/README.md](testdata/fixtures/README.md)
+- Fixtures: [testdata/fixtures/README.md](testdata/fixtures/README.md)
 
 The CI badge reports the default branch. The Scorecard badge appears after the Scorecard workflow has run on `main`. The license badge reads the license file on the default branch.
 

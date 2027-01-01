@@ -547,4 +547,4 @@ Revisit CEL only if users need repo-local custom rules after the MVP.
 - W5: GCP WIF or immutable-subject migration helper, demo script, blog draft
 - W6: polish
 
-Milestone 0 stops at design, threat model, and a compiling skeleton.
+Milestone 0 stops at design, threat model, and a compiling skeleton. Week 1 adds synthetic fixtures and the Terraform plan parser. GitHub collection and rules remain later work.

@@ -1,0 +1,80 @@
+{
+  "aws": {
+    "roles": [
+      {
+        "address": "aws_iam_role.deploy",
+        "name": {
+          "value": "payments-deploy"
+        },
+        "arn": {
+          "value": "arn:aws:iam::123456789012:role/payments-deploy"
+        },
+        "trust": {
+          "statements": [
+            {
+              "effect": "Allow",
+              "principals": {
+                "federated": [
+                  "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+                ]
+              },
+              "not_principals": {},
+              "actions": [
+                "sts:AssumeRoleWithWebIdentity"
+              ],
+              "conditions": [
+                {
+                  "operator": "StringLike",
+                  "key": "token.actions.githubusercontent.com:sub",
+                  "values": [
+                    "repo:example-org/payments-api:*"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "permissions": {
+          "boundary": {},
+          "inline": [
+            {
+              "name": {
+                "value": "admin"
+              },
+              "document": {
+                "statements": [
+                  {
+                    "effect": "Allow",
+                    "actions": [
+                      "*"
+                    ],
+                    "resources": [
+                      "*"
+                    ]
+                  }
+                ]
+              },
+              "source": "aws_iam_role_policy.admin"
+            }
+          ]
+        }
+      }
+    ],
+    "providers": [
+      {
+        "address": "aws_iam_openid_connect_provider.github",
+        "arn": {
+          "value": "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+        },
+        "url": {
+          "value": "https://token.actions.githubusercontent.com"
+        },
+        "client_ids": {
+          "values": [
+            "sts.amazonaws.com"
+          ]
+        }
+      }
+    ]
+  }
+}

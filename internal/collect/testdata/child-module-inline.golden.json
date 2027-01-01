@@ -1,0 +1,72 @@
+{
+  "aws": {
+    "roles": [
+      {
+        "address": "module.payments.aws_iam_role.deploy",
+        "name": {
+          "value": "payments-deploy"
+        },
+        "arn": {
+          "value": "arn:aws:iam::123456789012:role/payments-deploy"
+        },
+        "trust": {
+          "statements": [
+            {
+              "effect": "Allow",
+              "principals": {
+                "federated": [
+                  "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+                ]
+              },
+              "not_principals": {},
+              "actions": [
+                "sts:AssumeRoleWithWebIdentity"
+              ],
+              "conditions": [
+                {
+                  "operator": "StringEquals",
+                  "key": "token.actions.githubusercontent.com:aud",
+                  "values": [
+                    "sts.amazonaws.com"
+                  ]
+                },
+                {
+                  "operator": "StringEquals",
+                  "key": "token.actions.githubusercontent.com:sub",
+                  "values": [
+                    "repo:example-org/payments-api:environment:prod"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "permissions": {
+          "boundary": {},
+          "inline": [
+            {
+              "name": {
+                "value": "read-artifacts"
+              },
+              "document": {
+                "statements": [
+                  {
+                    "effect": "Allow",
+                    "actions": [
+                      "s3:GetObject"
+                    ],
+                    "resources": [
+                      "arn:aws:s3:::example-payments-artifacts/*"
+                    ]
+                  }
+                ]
+              },
+              "source": "aws_iam_role.inline_policy"
+            }
+          ]
+        }
+      }
+    ],
+    "providers": []
+  }
+}
