@@ -241,7 +241,7 @@ Limitations that become `unknown` or partial inventory:
 
 Optional. Intended actions are list and get only, for example `iam:ListRoles`, `iam:GetRole`, `iam:ListAttachedRolePolicies`, `iam:GetPolicy`, `iam:GetPolicyVersion`, `iam:ListRolePolicies`, `iam:GetRolePolicy`, `iam:ListOpenIDConnectProviders`, and `iam:GetOpenIDConnectProvider`. The collector never calls `sts:AssumeRole` on scanned deployment roles and never writes IAM.
 
-Live collection is for default-branch or scheduled scans. Fork pull requests do not receive AWS credentials.
+Live collection is for default-branch or scheduled scans. Fork pull requests do not receive AWS credentials. The minimal policy is `docs/aws-readonly-policy.json`: list and get on roles, role policies, managed policy versions, and OIDC providers. The collector never calls `sts:AssumeRole`.
 
 ### GitHub
 

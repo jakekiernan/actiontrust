@@ -2,6 +2,7 @@
 package scan
 
 import (
+	"context"
 	"fmt"
 	"os"
 
@@ -27,21 +28,35 @@ type Options struct {
 	Repo      string
 	Token     string
 	GitHubURL string
+	LiveAWS   bool
 }
 
 // Run collects inputs, matches claims, and evaluates rules.
 func Run(opts Options) (Result, error) {
-	if opts.PlanPath == "" {
-		return Result{}, fmt.Errorf("terraform plan path is required")
-	}
-	plan, err := os.Open(opts.PlanPath)
-	if err != nil {
-		return Result{}, err
-	}
-	defer plan.Close()
-	aws, err := collect.ParseTerraformPlan(plan)
-	if err != nil {
-		return Result{}, err
+	var awsInv graph.Inventory
+	if opts.LiveAWS {
+		client, err := collect.NewIAMClient(context.Background())
+		if err != nil {
+			return Result{}, err
+		}
+		awsInv, err = collect.ReadAWSIAM(context.Background(), client)
+		if err != nil {
+			return Result{}, err
+		}
+	} else {
+		if opts.PlanPath == "" {
+			return Result{}, fmt.Errorf("terraform plan path is required")
+		}
+		plan, err := os.Open(opts.PlanPath)
+		if err != nil {
+			return Result{}, err
+		}
+		defer plan.Close()
+		parsed, err := collect.ParseTerraformPlan(plan)
+		if err != nil {
+			return Result{}, err
+		}
+		awsInv = parsed.AWS
 	}
 	github, err := collect.ReadGitHub(collect.GitHubOptions{
 		Owner:      opts.Owner,
@@ -53,11 +68,11 @@ func Run(opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	matches := graph.Correlate(github, aws.AWS)
-	findings := rules.RankFindings(rules.Evaluate(github, aws.AWS, matches), aws.AWS.Roles)
-	fixes := report.ProposeFixes(github, aws.AWS, matches)
+	matches := graph.Correlate(github, awsInv)
+	findings := rules.RankFindings(rules.Evaluate(github, awsInv, matches), awsInv.Roles)
+	fixes := report.ProposeFixes(github, awsInv, matches)
 	return Result{
-		Snapshot: collect.Snapshot{AWS: aws.AWS, GitHub: github},
+		Snapshot: collect.Snapshot{AWS: awsInv, GitHub: github},
 		Matches:  matches,
 		Findings: findings,
 		Fixes:    fixes,

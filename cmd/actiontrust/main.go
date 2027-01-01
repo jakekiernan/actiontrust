@@ -24,7 +24,7 @@ const usage = `actiontrust finds over-permissive trust between GitHub Actions an
 Usage:
   actiontrust [--help]
   actiontrust version
-  actiontrust scan --plan PATH --github-dir DIR [--format text|json|sarif]
+  actiontrust scan --github-dir DIR [--plan PATH] [--aws] [--format text|json|sarif]
 `
 
 func main() {
@@ -55,14 +55,15 @@ func runScan(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	plan := fs.String("plan", "", "terraform plan JSON")
 	githubDir := fs.String("github-dir", "", "offline GitHub fixture directory")
+	liveAWS := fs.Bool("aws", false, "read live IAM with the default AWS credential chain")
 	format := fs.String("format", "text", "text, json, or sarif")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
-	if *plan == "" || *githubDir == "" {
-		return writeUsageError(stderr, "scan requires --plan and --github-dir")
+	if *githubDir == "" || (*plan == "" && !*liveAWS) {
+		return writeUsageError(stderr, "scan requires --github-dir and either --plan or --aws")
 	}
-	result, err := scan.Run(scan.Options{PlanPath: *plan, GitHubDir: *githubDir})
+	result, err := scan.Run(scan.Options{PlanPath: *plan, GitHubDir: *githubDir, LiveAWS: *liveAWS})
 	if err != nil {
 		return writeUsageError(stderr, err.Error())
 	}
