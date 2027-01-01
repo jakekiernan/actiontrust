@@ -7,12 +7,17 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/jakekiernan/actiontrust/internal/rules"
 )
 
 //go:embed schema/sarif-schema-2.1.0.json
 var sarifSchema []byte
+
+const fingerprintKey = "actiontrust/v1"
 
 type sarifLog struct {
 	Schema  string     `json:"$schema"`
@@ -42,10 +47,22 @@ type sarifRule struct {
 }
 
 type sarifResult struct {
-	RuleID    string          `json:"ruleId"`
-	Level     string          `json:"level"`
-	Message   sarifMessage    `json:"message"`
-	Locations []sarifLocation `json:"locations,omitempty"`
+	RuleID              string            `json:"ruleId"`
+	Level               string            `json:"level"`
+	Message             sarifMessage      `json:"message"`
+	Locations           []sarifLocation   `json:"locations,omitempty"`
+	PartialFingerprints map[string]string `json:"partialFingerprints,omitempty"`
+	BaselineState       string            `json:"baselineState,omitempty"`
+	Properties          *sarifProperties  `json:"properties,omitempty"`
+}
+
+type sarifProperties struct {
+	Severity        string `json:"severity,omitempty"`
+	Match           string `json:"match,omitempty"`
+	PermissionClass string `json:"permissionClass,omitempty"`
+	Repository      string `json:"repository,omitempty"`
+	RoleARN         string `json:"roleArn,omitempty"`
+	Job             string `json:"job,omitempty"`
 }
 
 type sarifMessage struct {
@@ -89,20 +106,11 @@ func buildSARIF(doc Document) sarifLog {
 				ShortDescription: sarifMessage{Text: finding.Description},
 			}
 		}
-		result := sarifResult{
-			RuleID:  finding.RuleID,
-			Level:   sarifLevel(finding),
-			Message: sarifMessage{Text: finding.Description},
-		}
-		if finding.Workflow != "" {
-			result.Locations = []sarifLocation{{
-				PhysicalLocation: sarifPhysical{
-					ArtifactLocation: sarifArtifact{URI: workflowURI(finding.Workflow)},
-				},
-			}}
-		}
-		results = append(results, result)
+		results = append(results, resultFromFinding(finding))
 	}
+	sort.Slice(results, func(i, j int) bool {
+		return resultLess(results[i], results[j])
+	})
 	rules := []sarifRule{}
 	for _, rule := range rulesByID {
 		rules = append(rules, rule)
@@ -122,6 +130,85 @@ func buildSARIF(doc Document) sarifLog {
 			Results: results,
 		}},
 	}
+}
+
+func resultFromFinding(finding rules.Finding) sarifResult {
+	result := sarifResult{
+		RuleID:  finding.RuleID,
+		Level:   sarifLevel(finding),
+		Message: sarifMessage{Text: finding.Description},
+		PartialFingerprints: map[string]string{
+			fingerprintKey: FindingFingerprint(finding),
+		},
+		BaselineState: finding.BaselineState,
+		Properties: &sarifProperties{
+			Severity:        string(finding.Severity),
+			Match:           string(finding.Match),
+			PermissionClass: string(finding.PermissionClass),
+			Repository:      finding.Repository,
+			RoleARN:         finding.RoleARN,
+			Job:             finding.Job,
+		},
+	}
+	if uri := resultURI(finding); uri != "" {
+		result.Locations = []sarifLocation{{
+			PhysicalLocation: sarifPhysical{
+				ArtifactLocation: sarifArtifact{URI: uri},
+			},
+		}}
+	}
+	return result
+}
+
+func resultURI(finding rules.Finding) string {
+	path := workflowURI(finding.Workflow)
+	if finding.Workflow == "" && finding.Repository == "" {
+		return ""
+	}
+	if finding.Repository != "" && finding.Workflow != "" {
+		return finding.Repository + "/" + path
+	}
+	if finding.Workflow != "" {
+		return path
+	}
+	return finding.Repository
+}
+
+func resultLess(a, b sarifResult) bool {
+	if a.RuleID != b.RuleID {
+		return a.RuleID < b.RuleID
+	}
+	af, bf := a.PartialFingerprints[fingerprintKey], b.PartialFingerprints[fingerprintKey]
+	if af != bf {
+		return af < bf
+	}
+	if a.Message.Text != b.Message.Text {
+		return a.Message.Text < b.Message.Text
+	}
+	return locationURI(a) < locationURI(b)
+}
+
+func locationURI(result sarifResult) string {
+	if len(result.Locations) == 0 {
+		return ""
+	}
+	return result.Locations[0].PhysicalLocation.ArtifactLocation.URI
+}
+
+// FindingFingerprint is the stable identity used to match SARIF results
+// against a baseline. Severity is omitted so a later rank change is visible
+// as a worsened result rather than a different finding.
+func FindingFingerprint(finding rules.Finding) string {
+	return strings.Join([]string{
+		finding.RuleID,
+		finding.Repository,
+		finding.RoleARN,
+		finding.Workflow,
+		finding.Job,
+		finding.Evidence,
+		finding.Reason,
+		finding.Description,
+	}, "\x1f")
 }
 
 // ValidateSARIF checks a SARIF document against the vendored 2.1.0 schema.

@@ -15,20 +15,35 @@ type Finding struct {
 	Description     string               `json:"description"`
 	Fix             string               `json:"fix,omitempty"`
 	RoleARN         string               `json:"role_arn,omitempty"`
+	Repository      string               `json:"repository,omitempty"`
 	Workflow        string               `json:"workflow,omitempty"`
 	Job             string               `json:"job,omitempty"`
 	Evidence        string               `json:"evidence,omitempty"`
 	Reason          string               `json:"reason,omitempty"`
 	PermissionClass graph.PrivilegeClass `json:"permission_class,omitempty"`
+	BaselineState   string               `json:"baseline_state,omitempty"`
 }
 
 // Evaluate runs the MVP rules over collected inventory and role matches.
 func Evaluate(github graph.GitHubInventory, aws graph.Inventory, matches []graph.RoleMatch) []Finding {
 	var out []Finding
 	out = append(out, trustPolicyRules(aws, github)...)
+	out = append(out, subjectAmbiguityRules(aws, github)...)
 	out = append(out, matchRules(github, aws, matches)...)
 	out = append(out, orphanRules(aws, matches)...)
-	return out
+	return stampRepository(out, github.Repository.FullName())
+}
+
+func stampRepository(findings []Finding, repo string) []Finding {
+	if repo == "" {
+		return findings
+	}
+	for i := range findings {
+		if findings[i].Repository == "" {
+			findings[i].Repository = repo
+		}
+	}
+	return findings
 }
 
 func trustPolicyRules(aws graph.Inventory, github graph.GitHubInventory) []Finding {
@@ -231,6 +246,11 @@ func matchRules(github graph.GitHubInventory, aws graph.Inventory, matches []gra
 	_ = allowedJobs
 	_ = aws
 	return out
+}
+
+// OrphanFindings reports GitHub-trusted roles that no collected claim set allowed.
+func OrphanFindings(aws graph.Inventory, matches []graph.RoleMatch) []Finding {
+	return orphanRules(aws, matches)
 }
 
 func orphanRules(aws graph.Inventory, matches []graph.RoleMatch) []Finding {

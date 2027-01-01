@@ -1,0 +1,12 @@
+{
+  "owner": "example-org",
+  "name": "gamma-api",
+  "id": 4003,
+  "owner_id": 3003,
+  "default_branch": "main",
+  "visibility": "private",
+  "default_workflow_permissions": "read",
+  "permissions_known": true,
+  "fork_write_tokens": false,
+  "fork_write_tokens_known": true
+}

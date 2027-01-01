@@ -33,6 +33,22 @@ testdata/fixtures/
     workflow-run-default-branch-subject/
     auto-created-environment/
     negated-iam-condition/
+    hyphen-legacy-vulnerable/
+    hyphen-legacy-safe/
+    hyphen-immutable-vulnerable/
+    hyphen-immutable-safe/
+    colon-legacy-vulnerable/
+    colon-legacy-safe/
+    colon-immutable-vulnerable/
+    colon-immutable-safe/
+    wildcard-legacy-vulnerable/
+    wildcard-legacy-safe/
+    wildcard-immutable-vulnerable/
+    wildcard-immutable-safe/
+    format-legacy-vulnerable/
+    format-immutable-vulnerable/
+  orgs/
+    example-org/
   golden/
     cli/
     json/
@@ -49,6 +65,8 @@ testdata/fixtures/
 - Include a `pull_request_target` job with no environment, whose subject stays `unknown` until the formula is verified.
 - Include a `workflow_run` job with no environment that can mint the default-branch subject.
 - Keep `make demo` able to run the happy-path and at least one high-severity path fully offline.
+- Cover AT015 with vulnerable and safe subjects in both legacy and immutable forms.
+- Keep the org-wide bulk fixture able to show unchanged, new, and worsened SARIF baseline states.
 
 ## Naming
 

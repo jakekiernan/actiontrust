@@ -26,6 +26,7 @@ type Result struct {
 type Options struct {
 	PlanPath  string
 	GitHubDir string
+	OrgDir    string
 	Owner     string
 	Repo      string
 	Token     string
@@ -35,32 +36,12 @@ type Options struct {
 
 // Run collects inputs, matches claims, and evaluates rules.
 func Run(opts Options) (Result, error) {
-	var awsInv graph.Inventory
-	var gcpInv graph.GCPInventory
-	if opts.LiveAWS {
-		client, err := collect.NewIAMClient(context.Background())
-		if err != nil {
-			return Result{}, err
-		}
-		awsInv, err = collect.ReadAWSIAM(context.Background(), client)
-		if err != nil {
-			return Result{}, err
-		}
-	} else {
-		if opts.PlanPath == "" {
-			return Result{}, fmt.Errorf("terraform plan path is required")
-		}
-		plan, err := os.Open(opts.PlanPath)
-		if err != nil {
-			return Result{}, err
-		}
-		defer plan.Close()
-		parsed, err := collect.ParseTerraformPlan(plan)
-		if err != nil {
-			return Result{}, err
-		}
-		awsInv = parsed.AWS
-		gcpInv = parsed.GCP
+	if opts.OrgDir != "" {
+		return RunOrg(opts)
+	}
+	awsInv, gcpInv, err := loadCloud(opts)
+	if err != nil {
+		return Result{}, err
 	}
 	github, err := collect.ReadGitHub(collect.GitHubOptions{
 		Owner:      opts.Owner,
@@ -72,9 +53,46 @@ func Run(opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	return evaluateInventory(github, awsInv, gcpInv), nil
+}
+
+func loadCloud(opts Options) (graph.Inventory, graph.GCPInventory, error) {
+	if opts.LiveAWS {
+		client, err := collect.NewIAMClient(context.Background())
+		if err != nil {
+			return graph.Inventory{}, graph.GCPInventory{}, err
+		}
+		awsInv, err := collect.ReadAWSIAM(context.Background(), client)
+		if err != nil {
+			return graph.Inventory{}, graph.GCPInventory{}, err
+		}
+		return awsInv, graph.GCPInventory{}, nil
+	}
+	if opts.PlanPath == "" {
+		return graph.Inventory{}, graph.GCPInventory{}, fmt.Errorf("terraform plan path is required")
+	}
+	plan, err := os.Open(opts.PlanPath)
+	if err != nil {
+		return graph.Inventory{}, graph.GCPInventory{}, err
+	}
+	defer plan.Close()
+	parsed, err := collect.ParseTerraformPlan(plan)
+	if err != nil {
+		return graph.Inventory{}, graph.GCPInventory{}, err
+	}
+	return parsed.AWS, parsed.GCP, nil
+}
+
+func evaluateInventory(github graph.GitHubInventory, awsInv graph.Inventory, gcpInv graph.GCPInventory) Result {
 	matches := graph.Correlate(github, awsInv)
 	findings := rules.RankFindings(rules.Evaluate(github, awsInv, matches), awsInv.Roles)
-	findings = append(findings, rules.EvaluateGCP(gcpInv, github)...)
+	findings = append(findings, rules.RankFindings(rules.EvaluateGCP(gcpInv, github), awsInv.Roles)...)
+	repo := github.Repository.FullName()
+	for i := range findings {
+		if findings[i].Repository == "" {
+			findings[i].Repository = repo
+		}
+	}
 	fixes := report.ProposeFixes(github, awsInv, matches)
 	migration, err := migrate.Subjects(github.Repository, awsInv)
 	if err != nil {
@@ -86,5 +104,5 @@ func Run(opts Options) (Result, error) {
 		Findings:  findings,
 		Fixes:     fixes,
 		Migration: migration,
-	}, nil
+	}
 }

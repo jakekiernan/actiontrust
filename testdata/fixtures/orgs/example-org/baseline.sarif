@@ -1,0 +1,56 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "actiontrust",
+          "informationUri": "https://github.com/jakekiernan/actiontrust",
+          "rules": [
+            {
+              "id": "AT003",
+              "shortDescription": {
+                "text": "sub wildcard is broader than one repository, ref, or environment"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "AT003",
+          "level": "error",
+          "message": {
+            "text": "sub wildcard is broader than one repository, ref, or environment"
+          },
+          "partialFingerprints": {
+            "actiontrust/v1": "AT003\u001f\u001farn:aws:iam::123456789012:role/betaapi-deploy\u001f\u001f\u001f\u001f\u001fsub wildcard is broader than one repository, ref, or environment"
+          },
+          "properties": {
+            "severity": "high",
+            "match": "allow",
+            "permissionClass": "admin",
+            "roleArn": "arn:aws:iam::123456789012:role/betaapi-deploy"
+          }
+        },
+        {
+          "ruleId": "AT003",
+          "level": "error",
+          "message": {
+            "text": "sub wildcard is broader than one repository, ref, or environment"
+          },
+          "partialFingerprints": {
+            "actiontrust/v1": "AT003\u001f\u001farn:aws:iam::123456789012:role/deltaapi-deploy\u001f\u001f\u001f\u001f\u001fsub wildcard is broader than one repository, ref, or environment"
+          },
+          "properties": {
+            "severity": "high",
+            "match": "allow",
+            "permissionClass": "read",
+            "roleArn": "arn:aws:iam::123456789012:role/deltaapi-deploy"
+          }
+        }
+      ]
+    }
+  ]
+}

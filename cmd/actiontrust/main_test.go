@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -61,6 +62,86 @@ func TestScanRejectsPlanAndAWS(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "scan accepts --plan or --aws, not both") {
 		t.Fatalf("stderr = %s", stderr.String())
+	}
+}
+
+func TestScanRequiresGitHubOrOrgDir(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"scan", "--plan", "plan.json"}, &stdout, &stderr)
+	if code != exitUsage {
+		t.Fatalf("code = %d stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "scan requires exactly one of --github-dir or --org-dir") {
+		t.Fatalf("stderr = %s", stderr.String())
+	}
+}
+
+func TestScanBaselineOrgDiff(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join("..", "..", "testdata", "fixtures", "orgs", "example-org")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{
+		"scan",
+		"--plan", filepath.Join(root, "plan.json"),
+		"--org-dir", filepath.Join(root, "repos"),
+		"--baseline", filepath.Join(root, "baseline.sarif"),
+		"--format", "sarif",
+	}, &stdout, &stderr)
+	if code != exitFinding {
+		t.Fatalf("code = %d stderr = %s sarif = %s", code, stderr.String(), stdout.String())
+	}
+	if !strings.Contains(stdout.String(), `"baselineState": "new"`) || !strings.Contains(stdout.String(), `"baselineState": "updated"`) {
+		t.Fatalf("sarif = %s", stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	current := filepath.Join(t.TempDir(), "current.sarif")
+	code = run([]string{
+		"scan",
+		"--plan", filepath.Join(root, "plan.json"),
+		"--org-dir", filepath.Join(root, "repos"),
+		"--format", "sarif",
+	}, &stdout, &stderr)
+	if code != exitFinding {
+		t.Fatalf("unbaselined code = %d stderr = %s", code, stderr.String())
+	}
+	if err := os.WriteFile(current, stdout.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	code = run([]string{
+		"scan",
+		"--plan", filepath.Join(root, "plan.json"),
+		"--org-dir", filepath.Join(root, "repos"),
+		"--baseline", current,
+		"--format", "sarif",
+	}, &stdout, &stderr)
+	if code != exitOK {
+		t.Fatalf("matched baseline code = %d stderr = %s", code, stderr.String())
+	}
+}
+
+func TestScanHyphenSubject(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join("..", "..", "testdata", "fixtures")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{
+		"scan",
+		"--plan", filepath.Join(root, "terraform", "plan-json", "hyphen-legacy-vulnerable.json"),
+		"--github-dir", filepath.Join(root, "scenarios", "hyphen-legacy-vulnerable", "github"),
+		"--format", "sarif",
+	}, &stdout, &stderr)
+	if code != exitFinding {
+		t.Fatalf("code = %d stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), `"id": "AT015"`) {
+		t.Fatalf("sarif = %s", stdout.String())
 	}
 }
 
