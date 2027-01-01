@@ -1,0 +1,14 @@
+{
+  "name": "prod",
+  "protection_rules": [
+    {
+      "type": "required_reviewers",
+      "reviewers": [{"type": "User", "id": 4242, "login": "example-reviewer"}],
+      "prevent_self_review": true
+    }
+  ],
+  "deployment_branch_policy": {
+    "protected_branches": true,
+    "custom_branch_policies": false
+  }
+}

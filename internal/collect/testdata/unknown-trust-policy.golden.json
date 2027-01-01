@@ -1,0 +1,23 @@
+{
+  "aws": {
+    "roles": [
+      {
+        "address": "aws_iam_role.deploy",
+        "name": {
+          "value": "payments-deploy"
+        },
+        "arn": {
+          "value": "arn:aws:iam::123456789012:role/payments-deploy"
+        },
+        "trust": {
+          "unknown": true,
+          "reason": "assume_role_policy is computed"
+        },
+        "permissions": {
+          "boundary": {}
+        }
+      }
+    ],
+    "providers": []
+  }
+}
