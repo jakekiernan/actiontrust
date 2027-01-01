@@ -18,7 +18,7 @@ make vuln
 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 ```
 
-`make vuln` runs govulncheck v1.11.0 through `go run`. That scanner needs Go 1.26; the module still targets Go 1.24.
+`make vuln` runs govulncheck v1.11.0 through `go run`. That scanner needs a patched Go 1.26; the module still targets Go 1.24.
 
 ## Hard rules
 

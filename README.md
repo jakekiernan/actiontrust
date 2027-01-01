@@ -12,7 +12,7 @@ AWS is the first cloud target. GCP Workload Identity Federation is planned later
 
 ## Status
 
-The Terraform plan parser and synthetic fixtures are in. The parser links role policies by name or ARN, records privilege class for four well-known AWS managed policies, and caps plan input at 64 MiB by default. GitHub collection, matching, rules, and reports are not implemented. The CLI prints help and does not scan.
+The Terraform parser, GitHub collector, claim matcher, and core rules are in. Ranking, SARIF, and the scan CLI are not wired yet. The CLI still prints help.
 
 - Design: [docs/design.md](docs/design.md)
 - Threat model: [docs/threat-model.md](docs/threat-model.md)
@@ -32,7 +32,7 @@ make test
 make vet
 ```
 
-`make lint` requires [golangci-lint](https://golangci-lint.run/) v2.16.0. `make vuln` runs govulncheck v1.11.0 and may download Go 1.26 for that scanner, because govulncheck v1.11.0 does not build on Go 1.24. `make demo` is an offline placeholder until fixture-backed scanning lands.
+`make lint` requires [golangci-lint](https://golangci-lint.run/) v2.16.0. `make vuln` runs govulncheck v1.11.0 and may download Go 1.26.12 for that scanner. `make demo` is still a placeholder until the Week 3 reporters land.
 
 ## License
 

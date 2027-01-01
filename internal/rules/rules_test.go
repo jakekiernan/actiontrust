@@ -27,12 +27,3 @@ func TestSeverityValid(t *testing.T) {
 		})
 	}
 }
-
-func TestFindingFields(t *testing.T) {
-	t.Parallel()
-
-	f := Finding{RuleID: "AT001", Severity: SeverityHigh, Match: "allow"}
-	if f.RuleID != "AT001" || !f.Severity.Valid() || f.Match != "allow" {
-		t.Fatalf("unexpected finding: %+v", f)
-	}
-}

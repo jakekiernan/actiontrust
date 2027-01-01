@@ -1,6 +1,6 @@
 # actiontrust design
 
-Architecture, claim matching, and the tradeoffs behind them. Week 1 implements the Terraform plan parser. GitHub collection and rules come later.
+Architecture, claim matching, and the tradeoffs behind them. The Terraform plan parser, GitHub collector, claim matcher, and core rules are implemented. Ranking, reports, and live AWS collection come later.
 
 All examples use synthetic identifiers: AWS account `123456789012`, organization `example-org`, repository `payments-api`.
 
@@ -117,7 +117,7 @@ Scan flow:
 4. Permission ranking orders findings by the role's permission class. Ranking does not drop a confirmed trust bug.
 5. Report writers render findings. Fix generation proposes a Terraform diff only when the intended deploy path is known.
 
-The CLI in `cmd/actiontrust` wires these packages. It currently prints help; scanning is not wired yet.
+The CLI in `cmd/actiontrust` still prints help. Library callers use `internal/scan` until the Week 3 reporters land.
 
 ## Package boundaries
 
@@ -568,4 +568,4 @@ Revisit CEL only if users need repo-local custom rules after the MVP.
 - W5: GCP WIF or immutable-subject migration helper, demo script, blog draft
 - W6: polish
 
-Week 1 has the design, threat model, fixtures, and Terraform plan parser. GitHub collection and rules are next.
+GitHub collection, claim matching, and the core rules are in. Ranking, SARIF, and fix generation are next.

@@ -49,7 +49,7 @@ jobs:
       - name: govulncheck
         # govulncheck v1.11.0 requires Go 1.26 to build. The module still
         # targets Go 1.24, and setup-go sets GOTOOLCHAIN=local, so this step
-        # selects a newer toolchain only for the scanner.
+        # selects a patched 1.26 toolchain for the scanner.
         env:
-          GOTOOLCHAIN: go1.26.0
+          GOTOOLCHAIN: go1.26.12
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
