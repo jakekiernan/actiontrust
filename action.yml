@@ -1,0 +1,53 @@
+name: actiontrust
+description: Correlate GitHub Actions OIDC trust with cloud IAM and upload SARIF.
+inputs:
+  plan:
+    description: Path to terraform show -json output
+    required: true
+  github-dir:
+    description: Offline GitHub fixture directory
+    required: true
+  format:
+    description: text, json, or sarif
+    required: false
+    default: sarif
+  upload-sarif:
+    description: Upload SARIF to GitHub code scanning. Ignored on fork pull requests.
+    required: false
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: true
+    - name: Build actiontrust
+      shell: bash
+      run: go build -trimpath -o "${RUNNER_TEMP}/actiontrust" ./cmd/actiontrust
+      working-directory: ${{ github.action_path }}
+    - name: Scan
+      id: scan
+      shell: bash
+      run: |
+        set +e
+        "${RUNNER_TEMP}/actiontrust" scan \
+          --plan "${{ inputs.plan }}" \
+          --github-dir "${{ inputs.github-dir }}" \
+          --format "${{ inputs.format }}" > "${RUNNER_TEMP}/actiontrust.sarif"
+        echo "code=$?" >> "${GITHUB_OUTPUT}"
+    - name: Upload SARIF
+      if: ${{ inputs.upload-sarif == 'true' && inputs.format == 'sarif' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      with:
+        sarif_file: ${{ runner.temp }}/actiontrust.sarif
+    - name: Fail on confirmed high findings
+      shell: bash
+      run: |
+        if [ "${{ steps.scan.outputs.code }}" = "1" ]; then
+          exit 1
+        fi
+        if [ "${{ steps.scan.outputs.code }}" != "0" ]; then
+          exit "${{ steps.scan.outputs.code }}"
+        fi

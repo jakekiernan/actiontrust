@@ -13,6 +13,8 @@ import (
 	"github.com/jakekiernan/actiontrust/internal/scan"
 )
 
+var version = "0.0.0-dev"
+
 const (
 	exitOK      = 0
 	exitFinding = 1
@@ -39,7 +41,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "-h", "--help", "help":
 		return writeUsage(stdout, stderr)
 	case "version", "--version":
-		if _, err := fmt.Fprintln(stdout, "actiontrust 0.0.0-dev"); err != nil {
+		if _, err := fmt.Fprintln(stdout, "actiontrust "+version); err != nil {
 			return writeStderr(stderr, "actiontrust: write failed\n")
 		}
 		return exitOK

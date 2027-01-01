@@ -1,0 +1,50 @@
+name: actiontrust
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: offline fixture scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan fixtures
+        uses: ./
+        with:
+          plan: testdata/fixtures/terraform/plan-json/well-scoped-immutable.json
+          github-dir: testdata/fixtures/scenarios/well-scoped-immutable/github
+          format: sarif
+          upload-sarif: "false"
+
+  code-scanning:
+    name: upload SARIF
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan fixtures
+        uses: ./
+        with:
+          plan: testdata/fixtures/terraform/plan-json/well-scoped-immutable.json
+          github-dir: testdata/fixtures/scenarios/well-scoped-immutable/github
+          format: sarif
+          upload-sarif: "true"

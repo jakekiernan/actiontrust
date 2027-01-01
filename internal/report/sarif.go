@@ -80,7 +80,7 @@ func WriteSARIF(w io.Writer, doc Document) error {
 
 func buildSARIF(doc Document) sarifLog {
 	rulesByID := map[string]sarifRule{}
-	var results []sarifResult
+	results := []sarifResult{}
 	for _, finding := range doc.Findings {
 		if _, ok := rulesByID[finding.RuleID]; !ok {
 			rulesByID[finding.RuleID] = sarifRule{
@@ -102,7 +102,7 @@ func buildSARIF(doc Document) sarifLog {
 		}
 		results = append(results, result)
 	}
-	var rules []sarifRule
+	rules := []sarifRule{}
 	for _, rule := range rulesByID {
 		rules = append(rules, rule)
 	}
