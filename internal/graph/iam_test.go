@@ -22,6 +22,7 @@ func TestEvalConditionOperators(t *testing.T) {
 		{name: "if exists missing", cond: Condition{Operator: "StringEqualsIfExists", Key: "token.actions.githubusercontent.com:environment", Values: []string{"prod"}}, want: MatchAllow},
 		{name: "null absent", cond: Condition{Operator: "Null", Key: "token.actions.githubusercontent.com:environment", Values: []string{"true"}}, want: MatchAllow},
 		{name: "unsupported", cond: Condition{Operator: "ArnLike", Key: "token.actions.githubusercontent.com:sub", Values: []string{claim.Sub}}, want: MatchUnknown},
+		{name: "missing repository id", cond: Condition{Operator: "StringEquals", Key: "token.actions.githubusercontent.com:repository_id", Values: []string{"2002"}}, want: MatchUnknown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

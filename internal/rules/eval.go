@@ -137,7 +137,19 @@ func matchRules(github graph.GitHubInventory, aws graph.Inventory, matches []gra
 						Evidence:    evidence(match),
 					})
 				}
-				if !env.RequiredReviewers || env.CanAdminsBypass || (env.RequiredReviewers && !env.PreventSelfReview) {
+				if env.RequiredReviewers && env.PreventSelfReview && !env.CanAdminsBypassKnown {
+					out = append(out, Finding{
+						RuleID:      "AT010",
+						Severity:    SeverityInfo,
+						Match:       graph.MatchUnknown,
+						Description: "Environment administrator bypass was not collected",
+						RoleARN:     match.RoleARN,
+						Workflow:    match.Claim.WorkflowPath,
+						Job:         match.Claim.JobID,
+						Evidence:    evidence(match),
+						Reason:      "environment " + match.Claim.Environment + " can_admins_bypass is unknown",
+					})
+				} else if !env.RequiredReviewers || env.CanAdminsBypass || (env.RequiredReviewers && !env.PreventSelfReview) {
 					out = append(out, Finding{
 						RuleID:      "AT006",
 						Severity:    SeverityHigh,
@@ -415,7 +427,21 @@ func findEnvironment(github graph.GitHubInventory, name string) (graph.Environme
 			return env, env.Collected
 		}
 	}
-	return graph.Environment{Name: name, AutoCreated: true}, true
+	// Missing environment payloads are unknown. An absent name is auto-created
+	// only after the environment list itself was collected.
+	if environmentsUnknown(github) {
+		return graph.Environment{Name: name}, false
+	}
+	return graph.Environment{Name: name, AutoCreated: true, Collected: true}, true
+}
+
+func environmentsUnknown(github graph.GitHubInventory) bool {
+	for _, missing := range github.Missing {
+		if missing == "environments" {
+			return true
+		}
+	}
+	return false
 }
 
 func refProtected(github graph.GitHubInventory, ref string) bool {

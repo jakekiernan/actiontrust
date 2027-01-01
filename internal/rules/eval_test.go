@@ -113,6 +113,87 @@ func TestEvaluateUnknownAndNegated(t *testing.T) {
 	}
 }
 
+func TestEvaluateMissingEnvironmentIsUnknown(t *testing.T) {
+	t.Parallel()
+
+	github := graph.GitHubInventory{
+		Repository: graph.Repository{
+			Owner: "example-org", Name: "payments-api",
+			SubClaimPrefix: "repo:example-org/payments-api", SubjectKnown: true,
+		},
+		Missing: []string{"environments"},
+	}
+	findings := Evaluate(github, graph.Inventory{}, []graph.RoleMatch{{
+		RoleARN: "arn:aws:iam::123456789012:role/payments-deploy",
+		Result:  graph.MatchAllow,
+		Claim: graph.ClaimSet{
+			WorkflowPath: "deploy.yml",
+			JobID:        "deploy",
+			Event:        "push",
+			Sub:          "repo:example-org/payments-api:environment:prod",
+			Environment:  "prod",
+		},
+	}})
+	if !has(findings, "AT010") {
+		t.Fatalf("missing AT010 in %+v", ids(findings))
+	}
+	if has(findings, "AT006") || has(findings, "AT013") {
+		t.Fatalf("missing evidence became a confirmed finding: %+v", ids(findings))
+	}
+}
+
+func TestEvaluateAbsentEnvironmentIsAutoCreated(t *testing.T) {
+	t.Parallel()
+
+	github := graph.GitHubInventory{
+		Repository: graph.Repository{
+			Owner: "example-org", Name: "payments-api",
+			SubClaimPrefix: "repo:example-org/payments-api", SubjectKnown: true,
+		},
+		Environments: []graph.Environment{},
+	}
+	findings := Evaluate(github, graph.Inventory{}, []graph.RoleMatch{{
+		RoleARN: "arn:aws:iam::123456789012:role/payments-deploy",
+		Result:  graph.MatchAllow,
+		Claim: graph.ClaimSet{
+			WorkflowPath: "deploy.yml",
+			JobID:        "deploy",
+			Event:        "push",
+			Sub:          "repo:example-org/payments-api:environment:prod",
+			Environment:  "prod",
+		},
+	}})
+	if !has(findings, "AT013") || !has(findings, "AT006") {
+		t.Fatalf("got %+v", ids(findings))
+	}
+}
+
+func TestEvaluateUnknownAdminBypass(t *testing.T) {
+	t.Parallel()
+
+	github := graph.GitHubInventory{
+		Environments: []graph.Environment{{
+			Name: "prod", Collected: true, RequiredReviewers: true, PreventSelfReview: true,
+		}},
+	}
+	findings := Evaluate(github, graph.Inventory{}, []graph.RoleMatch{{
+		RoleARN: "arn:aws:iam::123456789012:role/payments-deploy",
+		Result:  graph.MatchAllow,
+		Claim: graph.ClaimSet{
+			WorkflowPath: "deploy.yml",
+			JobID:        "deploy",
+			Environment:  "prod",
+			Sub:          "repo:example-org/payments-api:environment:prod",
+		},
+	}})
+	if !has(findings, "AT010") {
+		t.Fatalf("missing AT010 in %+v", ids(findings))
+	}
+	if has(findings, "AT006") {
+		t.Fatalf("unknown bypass became AT006: %+v", ids(findings))
+	}
+}
+
 func TestEvaluateRefAndDefaultBranch(t *testing.T) {
 	t.Parallel()
 

@@ -283,9 +283,15 @@ func claimValue(key string, claim ClaimSet) (string, bool, bool, string) {
 		}
 		return claim.Aud, true, true, ""
 	case "repository_id":
-		return optionalClaim(claim.RepositoryID)
+		if claim.RepositoryID == "" {
+			return "", false, false, "repository_id was not collected"
+		}
+		return claim.RepositoryID, true, true, ""
 	case "repository_owner_id":
-		return optionalClaim(claim.RepositoryOwnerID)
+		if claim.RepositoryOwnerID == "" {
+			return "", false, false, "repository_owner_id was not collected"
+		}
+		return claim.RepositoryOwnerID, true, true, ""
 	case "ref":
 		return optionalClaim(claim.Ref)
 	case "environment":
@@ -295,7 +301,10 @@ func claimValue(key string, claim ClaimSet) (string, bool, bool, string) {
 	case "workflow":
 		return optionalClaim(claim.WorkflowName)
 	case "repository":
-		return optionalClaim(claim.Repository)
+		if claim.Repository == "" {
+			return "", false, false, "repository was not collected"
+		}
+		return claim.Repository, true, true, ""
 	case "event_name", "actor", "actor_id", "enterprise_id":
 		return "", false, false, "claim " + key + " was not predicted"
 	default:

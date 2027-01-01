@@ -36,6 +36,11 @@ func Rank(role graph.CloudRole) graph.PrivilegeClass {
 		return ""
 	}
 	if class == "" {
+		// No attached or inline policy was collected. Ranking that as read
+		// would understate a role whose permissions are simply missing.
+		if len(role.Permissions.Managed) == 0 && len(role.Permissions.Inline) == 0 {
+			return ""
+		}
 		return graph.PrivilegeRead
 	}
 	return class

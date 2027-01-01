@@ -25,6 +25,7 @@ func TestRunHelpAndVersion(t *testing.T) {
 		{name: "version", args: []string{"version"}, wantStdout: "actiontrust 0.0.0-dev"},
 		{name: "version flag", args: []string{"--version"}, wantStdout: "actiontrust 0.0.0-dev"},
 		{name: "unknown command", args: []string{"nope"}, wantCode: exitUsage, wantStderr: `unknown command "nope"`},
+		{name: "scan help", args: []string{"scan", "--help"}, wantCode: exitOK, wantStderr: "Usage of scan:"},
 	}
 
 	for _, tt := range tests {
@@ -42,6 +43,24 @@ func TestRunHelpAndVersion(t *testing.T) {
 				t.Fatalf("stderr %q does not contain %q", stderr.String(), tt.wantStderr)
 			}
 		})
+	}
+}
+
+func TestScanRejectsPlanAndAWS(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	code := run([]string{
+		"scan",
+		"--plan", "plan.json",
+		"--aws",
+		"--github-dir", "github",
+	}, &stdout, &stderr)
+	if code != exitUsage {
+		t.Fatalf("code = %d stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "scan accepts --plan or --aws, not both") {
+		t.Fatalf("stderr = %s", stderr.String())
 	}
 }
 

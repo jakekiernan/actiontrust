@@ -74,6 +74,58 @@ func TestScanScenarios(t *testing.T) {
 	}
 }
 
+func TestScanMissingEnvironmentsStayUnknown(t *testing.T) {
+	t.Parallel()
+
+	src := filepath.Join("..", "..", "testdata", "fixtures", "scenarios", "well-scoped-immutable", "github")
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(src)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, "environments")); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Run(Options{
+		PlanPath:  filepath.Join("..", "..", "testdata", "fixtures", "terraform", "plan-json", "well-scoped-immutable.json"),
+		GitHubDir: dir,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasRule(result, "AT006") || hasRule(result, "AT013") {
+		t.Fatalf("missing environments became confirmed findings: %v", ruleIDs(result))
+	}
+	if !hasRule(result, "AT010") {
+		t.Fatalf("missing AT010 in %v", ruleIDs(result))
+	}
+}
+
+func TestScanMissingRepositoryIdentityStaysUnknown(t *testing.T) {
+	t.Parallel()
+
+	src := filepath.Join("..", "..", "testdata", "fixtures", "scenarios", "well-scoped-immutable", "github")
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(src)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "repository.json")); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Run(Options{
+		PlanPath:  filepath.Join("..", "..", "testdata", "fixtures", "terraform", "plan-json", "well-scoped-immutable.json"),
+		GitHubDir: dir,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasRule(result, "AT009") {
+		t.Fatalf("missing identity became an orphan deny: %v", ruleIDs(result))
+	}
+	if !hasRule(result, "AT010") {
+		t.Fatalf("missing AT010 in %v", ruleIDs(result))
+	}
+}
+
 func hasRule(result Result, id string) bool {
 	for _, finding := range result.Findings {
 		if finding.RuleID == id {

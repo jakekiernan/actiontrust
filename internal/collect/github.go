@@ -41,7 +41,10 @@ func ReadGitHub(opts GitHubOptions) (graph.GitHubInventory, error) {
 func loadGitHubFixtures(dir string) (graph.GitHubInventory, error) {
 	var inv graph.GitHubInventory
 	if err := readJSONFile(filepath.Join(dir, "repository.json"), &inv.Repository); err != nil {
-		return graph.GitHubInventory{}, err
+		if !os.IsNotExist(err) {
+			return graph.GitHubInventory{}, err
+		}
+		inv.Missing = append(inv.Missing, "repository identity")
 	}
 	var oidc struct {
 		UseDefault          bool     `json:"use_default"`
