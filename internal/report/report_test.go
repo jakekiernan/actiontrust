@@ -27,6 +27,15 @@ func TestWriteSARIFValidates(t *testing.T) {
 	}
 }
 
+func TestWriteSARIFEmptyFindings(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	if err := WriteSARIF(&buf, Document{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestWriteTextAndJSON(t *testing.T) {
 	t.Parallel()
 
