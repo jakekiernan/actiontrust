@@ -47,6 +47,10 @@ Scan a plan and an offline GitHub fixture directory:
 
 `--format` is `text`, `json`, or `sarif`. `--aws` reads live IAM with the default credential chain and the policy in [docs/aws-readonly-policy.json](docs/aws-readonly-policy.json).
 
+`--org-dir` scans every repository fixture under a directory against one plan. `--baseline` compares the current SARIF identities with a stored SARIF file and exits 1 only when a finding is new or worsened. Pre-existing findings stay in the report with `baselineState` `unchanged`.
+
+AT015 reports OIDC `sub` strings whose hyphen or colon delimiters, identity wildcards, or mixed legacy and immutable formats make a literal match ambiguous. Exact `repo:OWNER/REPO:...` and `repo:OWNER@OWNER-ID/REPO@REPO-ID:...` subjects are not AT015 findings.
+
 ## Architecture
 
 ```mermaid

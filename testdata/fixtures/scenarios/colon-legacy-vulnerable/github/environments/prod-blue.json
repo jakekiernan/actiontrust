@@ -1,0 +1,21 @@
+{
+  "name": "prod:blue",
+  "can_admins_bypass": false,
+  "protection_rules": [
+    {
+      "type": "required_reviewers",
+      "prevent_self_review": true,
+      "reviewers": [
+        {
+          "type": "User",
+          "id": 4242,
+          "login": "example-reviewer"
+        }
+      ]
+    }
+  ],
+  "deployment_branch_policy": {
+    "protected_branches": true,
+    "custom_branch_policies": false
+  }
+}

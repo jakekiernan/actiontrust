@@ -117,7 +117,7 @@ Scan flow:
 4. Permission ranking orders findings by the role's permission class. Ranking does not drop a confirmed trust bug.
 5. Report writers render findings. Fix generation proposes a Terraform diff only when the intended deploy path is known.
 
-`actiontrust scan --plan PATH --github-dir DIR` runs the offline path. `--format` selects text, JSON, or SARIF.
+`actiontrust scan --plan PATH --github-dir DIR` runs the offline path. `--org-dir DIR` scans each repository fixture subdirectory against the same plan. `--format` selects text, JSON, or SARIF. `--baseline PATH` marks each SARIF result `new`, `unchanged`, or `updated` and fails only on new or worsened findings.
 
 ## Package boundaries
 
@@ -454,12 +454,15 @@ MVP rules, IDs provisional:
 | AT012 | Workflow grants `id-token: write` to jobs that are not the intended deploy path, and those jobs match a role | medium |
 | AT013 | Environment was auto-created by a workflow and has no protection rules | high |
 | AT014 | Trust policy uses `NotPrincipal`, `NotAction`, or a negated subject condition that widens assumption | high |
+| AT015 | OIDC subject delimiter, identity wildcard, or legacy/immutable format is ambiguous | high |
 
 AT006 treats a wait timer and a deployment-branch policy as useful controls that are not substitutes for required reviewers. A branch policy limits which refs can enter the environment. It does not stop a writer who can push to an allowed branch. Administrator bypass means an admin can skip the reviewer gate. Prevent self-review matters when the same actor can both start the job and approve it.
 
 AT008 includes `pull_request_target`, `workflow_run`, and `issue_comment` paths that check out or execute attacker-controlled content and can request an OIDC token. GitHub documents that `pull_request` from a fork gets a read-only token and no secrets. `pull_request_target` runs in the base repository context with secrets and a privileged token.
 
 AT011 exists because a subject pinned to `main` can still be minted by events that run on the default branch. On AWS, the documented condition keys do not include `event_name`, so the trust policy alone cannot separate those events from a push to `main`.
+
+AT015 treats the `sub` claim as a delimited string. Hyphen is legal in GitHub owner and repository names, so a withdrawn `name-id` immutable prefix collides with a legacy name of the same spelling. Colon is the field separator, so an unencoded `:` in a context value shifts later fields. A wildcard in the owner or repository segment, including `repo:OWNER*`, can match more than one repository or both subject formats. `@` is the current name/ID delimiter because it cannot appear in those names.
 
 Each rule returns ID, severity, description, evidence path, match result, and a fix hint.
 

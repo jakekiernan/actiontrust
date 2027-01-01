@@ -27,7 +27,8 @@ const usage = `actiontrust finds over-permissive trust between GitHub Actions an
 Usage:
   actiontrust [--help]
   actiontrust version
-  actiontrust scan --github-dir DIR [--plan PATH] [--aws] [--format text|json|sarif]
+  actiontrust scan --github-dir DIR [--plan PATH] [--aws] [--format text|json|sarif] [--baseline PATH]
+  actiontrust scan --org-dir DIR [--plan PATH] [--aws] [--format text|json|sarif] [--baseline PATH]
 `
 
 func main() {
@@ -58,25 +59,41 @@ func runScan(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	plan := fs.String("plan", "", "terraform plan JSON")
 	githubDir := fs.String("github-dir", "", "offline GitHub fixture directory")
+	orgDir := fs.String("org-dir", "", "directory of per-repository GitHub fixture directories")
 	liveAWS := fs.Bool("aws", false, "read live IAM with the default AWS credential chain")
 	format := fs.String("format", "text", "text, json, or sarif")
+	baseline := fs.String("baseline", "", "SARIF baseline; fail only on new or worsened findings")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitOK
 		}
 		return exitUsage
 	}
-	if *githubDir == "" || (*plan == "" && !*liveAWS) {
-		return writeUsageError(stderr, "scan requires --github-dir and either --plan or --aws")
+	if (*githubDir == "") == (*orgDir == "") {
+		return writeUsageError(stderr, "scan requires exactly one of --github-dir or --org-dir")
+	}
+	if *plan == "" && !*liveAWS {
+		return writeUsageError(stderr, "scan requires --plan or --aws")
 	}
 	if *plan != "" && *liveAWS {
 		return writeUsageError(stderr, "scan accepts --plan or --aws, not both")
 	}
-	result, err := scan.Run(scan.Options{PlanPath: *plan, GitHubDir: *githubDir, LiveAWS: *liveAWS})
+	result, err := scan.Run(scan.Options{PlanPath: *plan, GitHubDir: *githubDir, OrgDir: *orgDir, LiveAWS: *liveAWS})
 	if err != nil {
 		return writeUsageError(stderr, err.Error())
 	}
-	doc := report.Document{Findings: result.Findings, Fixes: result.Fixes}
+	findings := result.Findings
+	gateNewOnly := false
+	if *baseline != "" {
+		idx, baseErr := report.ReadBaseline(*baseline)
+		if baseErr != nil {
+			return writeUsageError(stderr, baseErr.Error())
+		}
+		diff := report.DiffBaseline(findings, idx)
+		findings = diff.Findings
+		gateNewOnly = true
+	}
+	doc := report.Document{Findings: findings, Fixes: result.Fixes}
 	switch *format {
 	case "text":
 		err = report.WriteText(stdout, doc)
@@ -90,7 +107,13 @@ func runScan(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return writeUsageError(stderr, err.Error())
 	}
-	for _, finding := range result.Findings {
+	for _, finding := range findings {
+		if gateNewOnly {
+			if finding.BaselineState == "new" || finding.BaselineState == "updated" {
+				return exitFinding
+			}
+			continue
+		}
 		if finding.Severity == rules.SeverityHigh && finding.Match == "allow" {
 			return exitFinding
 		}

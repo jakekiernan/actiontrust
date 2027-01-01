@@ -6,7 +6,13 @@ inputs:
     required: true
   github-dir:
     description: Offline GitHub fixture directory
-    required: true
+    required: false
+  org-dir:
+    description: Directory of per-repository GitHub fixture directories
+    required: false
+  baseline:
+    description: SARIF baseline; fail only on new or worsened findings
+    required: false
   format:
     description: text, json, or sarif
     required: false
@@ -32,10 +38,16 @@ runs:
       shell: bash
       run: |
         set +e
-        "${RUNNER_TEMP}/actiontrust" scan \
-          --plan "${{ inputs.plan }}" \
-          --github-dir "${{ inputs.github-dir }}" \
-          --format "${{ inputs.format }}" > "${RUNNER_TEMP}/actiontrust.sarif"
+        args=(scan --plan "${{ inputs.plan }}" --format "${{ inputs.format }}")
+        if [ -n "${{ inputs.org-dir }}" ]; then
+          args+=(--org-dir "${{ inputs.org-dir }}")
+        else
+          args+=(--github-dir "${{ inputs.github-dir }}")
+        fi
+        if [ -n "${{ inputs.baseline }}" ]; then
+          args+=(--baseline "${{ inputs.baseline }}")
+        fi
+        "${RUNNER_TEMP}/actiontrust" "${args[@]}" > "${RUNNER_TEMP}/actiontrust.sarif"
         echo "code=$?" >> "${GITHUB_OUTPUT}"
         if [ ! -s "${RUNNER_TEMP}/actiontrust.sarif" ]; then
           echo "scan produced no SARIF" >&2

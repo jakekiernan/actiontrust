@@ -1,0 +1,9 @@
+[
+  {
+    "pattern": "main",
+    "source": "ruleset",
+    "required_reviews": true,
+    "restrict_pushes": true,
+    "collected": true
+  }
+]

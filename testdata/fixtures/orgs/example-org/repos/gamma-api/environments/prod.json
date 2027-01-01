@@ -1,0 +1,6 @@
+{
+  "name": "prod",
+  "can_admins_bypass": true,
+  "protection_rules": [],
+  "deployment_branch_policy": null
+}

@@ -1,0 +1,112 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.8",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_iam_openid_connect_provider.github",
+          "mode": "managed",
+          "type": "aws_iam_openid_connect_provider",
+          "name": "github",
+          "values": {
+            "arn": "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com",
+            "url": "https://token.actions.githubusercontent.com",
+            "client_id_list": [
+              "sts.amazonaws.com"
+            ]
+          }
+        },
+        {
+          "address": "aws_iam_role.alpha_api",
+          "mode": "managed",
+          "type": "aws_iam_role",
+          "name": "alpha_api",
+          "values": {
+            "name": "alphaapi-deploy",
+            "arn": "arn:aws:iam::123456789012:role/alphaapi-deploy",
+            "assume_role_policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Federated\": \"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\"}, \"Action\": \"sts:AssumeRoleWithWebIdentity\", \"Condition\": {\"StringEquals\": {\"token.actions.githubusercontent.com:aud\": \"sts.amazonaws.com\", \"token.actions.githubusercontent.com:sub\": \"repo:example-org@3001/alpha-api@4001:environment:prod\"}}}]}"
+          }
+        },
+        {
+          "address": "aws_iam_role_policy.alpha_api",
+          "mode": "managed",
+          "type": "aws_iam_role_policy",
+          "name": "alpha_api",
+          "values": {
+            "name": "deploy",
+            "role": "alphaapi-deploy",
+            "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": [\"s3:PutObject\"], \"Resource\": \"arn:aws:s3:::example-alpha-artifacts/*\"}]}"
+          }
+        },
+        {
+          "address": "aws_iam_role.beta_api",
+          "mode": "managed",
+          "type": "aws_iam_role",
+          "name": "beta_api",
+          "values": {
+            "name": "betaapi-deploy",
+            "arn": "arn:aws:iam::123456789012:role/betaapi-deploy",
+            "assume_role_policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Federated\": \"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\"}, \"Action\": \"sts:AssumeRoleWithWebIdentity\", \"Condition\": {\"StringLike\": {\"token.actions.githubusercontent.com:aud\": \"sts.amazonaws.com\", \"token.actions.githubusercontent.com:sub\": \"repo:example-org@3002/beta-api@4002:*\"}}}]}"
+          }
+        },
+        {
+          "address": "aws_iam_role_policy.beta_api",
+          "mode": "managed",
+          "type": "aws_iam_role_policy",
+          "name": "beta_api",
+          "values": {
+            "name": "deploy",
+            "role": "betaapi-deploy",
+            "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"*\", \"Resource\": \"*\"}]}"
+          }
+        },
+        {
+          "address": "aws_iam_role.gamma_api",
+          "mode": "managed",
+          "type": "aws_iam_role",
+          "name": "gamma_api",
+          "values": {
+            "name": "gammaapi-deploy",
+            "arn": "arn:aws:iam::123456789012:role/gammaapi-deploy",
+            "assume_role_policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Federated\": \"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\"}, \"Action\": \"sts:AssumeRoleWithWebIdentity\", \"Condition\": {\"StringEquals\": {\"token.actions.githubusercontent.com:aud\": \"sts.amazonaws.com\", \"token.actions.githubusercontent.com:sub\": \"repo:example-org@3003/gamma-api@4003:environment:prod\"}}}]}"
+          }
+        },
+        {
+          "address": "aws_iam_role_policy.gamma_api",
+          "mode": "managed",
+          "type": "aws_iam_role_policy",
+          "name": "gamma_api",
+          "values": {
+            "name": "deploy",
+            "role": "gammaapi-deploy",
+            "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"*\", \"Resource\": \"*\"}]}"
+          }
+        },
+        {
+          "address": "aws_iam_role.delta_api",
+          "mode": "managed",
+          "type": "aws_iam_role",
+          "name": "delta_api",
+          "values": {
+            "name": "deltaapi-deploy",
+            "arn": "arn:aws:iam::123456789012:role/deltaapi-deploy",
+            "assume_role_policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Federated\": \"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\"}, \"Action\": \"sts:AssumeRoleWithWebIdentity\", \"Condition\": {\"StringLike\": {\"token.actions.githubusercontent.com:aud\": \"sts.amazonaws.com\", \"token.actions.githubusercontent.com:sub\": \"repo:example-org@3004/delta-api@4004:*\"}}}]}"
+          }
+        },
+        {
+          "address": "aws_iam_role_policy.delta_api",
+          "mode": "managed",
+          "type": "aws_iam_role_policy",
+          "name": "delta_api",
+          "values": {
+            "name": "deploy",
+            "role": "deltaapi-deploy",
+            "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"*\", \"Resource\": \"*\"}]}"
+          }
+        }
+      ]
+    }
+  },
+  "resource_changes": []
+}

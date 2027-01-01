@@ -10,6 +10,7 @@ import (
 // repository pin or that grants impersonation to a broad principal set.
 func EvaluateGCP(gcp graph.GCPInventory, github graph.GitHubInventory) []Finding {
 	var out []Finding
+	repo := github.Repository.FullName()
 	for _, provider := range gcp.Providers {
 		if provider.Issuer.Known() && provider.Issuer.Value != "" && !strings.Contains(provider.Issuer.Value, "token.actions.githubusercontent.com") {
 			continue
@@ -57,6 +58,16 @@ func EvaluateGCP(gcp graph.GCPInventory, github graph.GitHubInventory) []Finding
 				Evidence:    provider.Address,
 			})
 		}
+		for _, reason := range inspectGCPSubjects(cond) {
+			out = append(out, Finding{
+				RuleID:      "AT015",
+				Severity:    SeverityHigh,
+				Match:       graph.MatchAllow,
+				Description: reason,
+				Fix:         "Pin assertion.sub to an exact current-format subject with @ name/ID delimiters.",
+				Evidence:    provider.Address + " " + cond,
+			})
+		}
 	}
 	for _, binding := range gcp.Bindings {
 		if binding.Role != "" && binding.Role != "roles/iam.workloadIdentityUser" {
@@ -75,5 +86,5 @@ func EvaluateGCP(gcp graph.GCPInventory, github graph.GitHubInventory) []Finding
 			}
 		}
 	}
-	return out
+	return stampRepository(out, repo)
 }
