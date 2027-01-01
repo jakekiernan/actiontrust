@@ -1,0 +1,35 @@
+{
+  "format_version": "1.2",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "google_iam_workload_identity_pool.github",
+          "mode": "managed",
+          "type": "google_iam_workload_identity_pool",
+          "values": {"workload_identity_pool_id": "github"}
+        },
+        {
+          "address": "google_iam_workload_identity_pool_provider.github",
+          "mode": "managed",
+          "type": "google_iam_workload_identity_pool_provider",
+          "values": {
+            "workload_identity_pool_id": "github",
+            "workload_identity_pool_provider_id": "github-provider",
+            "oidc": [{"issuer_uri": "https://token.actions.githubusercontent.com"}]
+          }
+        },
+        {
+          "address": "google_service_account_iam_member.wif",
+          "mode": "managed",
+          "type": "google_service_account_iam_member",
+          "values": {
+            "service_account_id": "projects/example-payments/serviceAccounts/payments-deploy@example-payments.iam.gserviceaccount.com",
+            "role": "roles/iam.workloadIdentityUser",
+            "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/*"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -130,7 +130,7 @@ func ParseTerraformPlan(r io.Reader, opts ...PlanOption) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	return Snapshot{AWS: inv}, nil
+	return Snapshot{AWS: inv, GCP: buildGCPInventory(resources)}, nil
 }
 
 func walkModule(mod module, out map[string]collectedResource) {

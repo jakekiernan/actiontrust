@@ -8,5 +8,6 @@ import "github.com/jakekiernan/actiontrust/internal/graph"
 // Snapshot is the collected inventory.
 type Snapshot struct {
 	AWS    graph.Inventory       `json:"aws"`
+	GCP    graph.GCPInventory    `json:"gcp"`
 	GitHub graph.GitHubInventory `json:"github"`
 }

@@ -101,6 +101,7 @@
       }
     ]
   },
+  "gcp": {},
   "github": {
     "repository": {
       "owner": "",
