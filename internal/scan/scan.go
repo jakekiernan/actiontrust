@@ -7,6 +7,7 @@ import (
 
 	"github.com/jakekiernan/actiontrust/internal/collect"
 	"github.com/jakekiernan/actiontrust/internal/graph"
+	"github.com/jakekiernan/actiontrust/internal/report"
 	"github.com/jakekiernan/actiontrust/internal/rules"
 )
 
@@ -15,6 +16,7 @@ type Result struct {
 	Snapshot collect.Snapshot  `json:"snapshot"`
 	Matches  []graph.RoleMatch `json:"matches"`
 	Findings []rules.Finding   `json:"findings"`
+	Fixes    []report.Fix      `json:"fixes,omitempty"`
 }
 
 // Options selects fixture or API inputs.
@@ -52,10 +54,12 @@ func Run(opts Options) (Result, error) {
 		return Result{}, err
 	}
 	matches := graph.Correlate(github, aws.AWS)
-	findings := rules.Evaluate(github, aws.AWS, matches)
+	findings := rules.RankFindings(rules.Evaluate(github, aws.AWS, matches), aws.AWS.Roles)
+	fixes := report.ProposeFixes(github, aws.AWS, matches)
 	return Result{
 		Snapshot: collect.Snapshot{AWS: aws.AWS, GitHub: github},
 		Matches:  matches,
 		Findings: findings,
+		Fixes:    fixes,
 	}, nil
 }

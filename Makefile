@@ -37,10 +37,11 @@ lint:
 vuln:
 	GOTOOLCHAIN=go1.26.12 $(GO) run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
-# Must run with no network and no cloud credentials once scanning lands.
+# Offline fixture demo. No network and no cloud credentials.
 demo: build
-	@echo "demo: offline fixture scan is not implemented yet"
-	@$(BIN) --help
+	-$(BIN) scan --plan testdata/fixtures/terraform/plan-json/vulnerable-legacy-wildcard.json --github-dir testdata/fixtures/scenarios/weak-environment-admin-role/github
+	@echo
+	$(BIN) scan --plan testdata/fixtures/terraform/plan-json/well-scoped-immutable.json --github-dir testdata/fixtures/scenarios/well-scoped-immutable/github
 
 tidy:
 	$(GO) mod tidy

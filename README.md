@@ -12,7 +12,7 @@ AWS is the first cloud target. GCP Workload Identity Federation is planned later
 
 ## Status
 
-The Terraform parser, GitHub collector, claim matcher, and core rules are in. Ranking, SARIF, and the scan CLI are not wired yet. The CLI still prints help.
+`actiontrust scan` reads a Terraform plan and an offline GitHub fixture directory, ranks findings, and can emit JSON or SARIF. `make demo` runs that path on the synthetic fixtures.
 
 - Design: [docs/design.md](docs/design.md)
 - Threat model: [docs/threat-model.md](docs/threat-model.md)
