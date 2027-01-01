@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -60,10 +61,16 @@ func runScan(args []string, stdout, stderr io.Writer) int {
 	liveAWS := fs.Bool("aws", false, "read live IAM with the default AWS credential chain")
 	format := fs.String("format", "text", "text, json, or sarif")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return exitOK
+		}
 		return exitUsage
 	}
 	if *githubDir == "" || (*plan == "" && !*liveAWS) {
 		return writeUsageError(stderr, "scan requires --github-dir and either --plan or --aws")
+	}
+	if *plan != "" && *liveAWS {
+		return writeUsageError(stderr, "scan accepts --plan or --aws, not both")
 	}
 	result, err := scan.Run(scan.Options{PlanPath: *plan, GitHubDir: *githubDir, LiveAWS: *liveAWS})
 	if err != nil {

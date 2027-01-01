@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -28,6 +29,38 @@ func TestLoadGitHubFixtures(t *testing.T) {
 	}
 	if len(inv.Environments) != 1 || !inv.Environments[0].RequiredReviewers {
 		t.Fatalf("environments = %+v", inv.Environments)
+	}
+}
+
+func TestLoadGitHubFixturesMissingRepository(t *testing.T) {
+	t.Parallel()
+
+	src := filepath.Join("..", "..", "testdata", "fixtures", "scenarios", "well-scoped-immutable", "github")
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(src)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "repository.json")); err != nil {
+		t.Fatal(err)
+	}
+	inv, err := ReadGitHub(GitHubOptions{FixtureDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inv.Repository.FullName() != "" {
+		t.Fatalf("repo = %+v", inv.Repository)
+	}
+	found := false
+	for _, missing := range inv.Missing {
+		if missing == "repository identity" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing = %v", inv.Missing)
+	}
+	if len(inv.Workflows) != 1 {
+		t.Fatalf("workflows = %+v", inv.Workflows)
 	}
 }
 

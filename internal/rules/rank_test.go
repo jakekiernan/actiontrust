@@ -34,3 +34,11 @@ func TestRankAdminWriteRead(t *testing.T) {
 		t.Fatalf("read = %s", Rank(read))
 	}
 }
+
+func TestRankUnknownWhenNoPoliciesCollected(t *testing.T) {
+	t.Parallel()
+
+	if got := Rank(graph.CloudRole{}); got != "" {
+		t.Fatalf("rank = %q, want unknown", got)
+	}
+}
