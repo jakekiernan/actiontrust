@@ -22,7 +22,7 @@ make vuln
 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 ```
 
-`make vuln` runs govulncheck v1.11.0 through `go run` and needs network access.
+`make vuln` runs govulncheck v1.11.0 through `go run` and needs network access. That scanner is built with Go 1.26 even though the module targets Go 1.24.
 
 ## Hard rules
 

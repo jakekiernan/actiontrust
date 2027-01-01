@@ -34,7 +34,7 @@ make test
 make vet
 ```
 
-`make lint` requires [golangci-lint](https://golangci-lint.run/) v2.16.0. `make vuln` runs govulncheck v1.11.0. `make demo` is an offline placeholder until fixture-backed scanning lands.
+`make lint` requires [golangci-lint](https://golangci-lint.run/) v2.16.0. `make vuln` runs govulncheck v1.11.0 and may download Go 1.26 for that scanner, because govulncheck v1.11.0 does not build on Go 1.24. `make demo` is an offline placeholder until fixture-backed scanning lands.
 
 ## License
 
