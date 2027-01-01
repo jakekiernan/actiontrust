@@ -1,0 +1,25 @@
+# Binaries
+/bin/
+/dist/
+/actiontrust
+*.exe
+*.test
+*.out
+
+# Coverage and lint caches
+coverage.out
+coverage.html
+.golangci-lint-cache/
+
+# Editor and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Local credentials and scan output (never commit)
+.env
+.env.*
+*.pem
+actiontrust-report.json
+actiontrust.sarif
