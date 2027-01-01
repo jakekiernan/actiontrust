@@ -8,16 +8,18 @@ import (
 
 	"github.com/jakekiernan/actiontrust/internal/collect"
 	"github.com/jakekiernan/actiontrust/internal/graph"
+	"github.com/jakekiernan/actiontrust/internal/migrate"
 	"github.com/jakekiernan/actiontrust/internal/report"
 	"github.com/jakekiernan/actiontrust/internal/rules"
 )
 
 // Result is one offline or live scan.
 type Result struct {
-	Snapshot collect.Snapshot  `json:"snapshot"`
-	Matches  []graph.RoleMatch `json:"matches"`
-	Findings []rules.Finding   `json:"findings"`
-	Fixes    []report.Fix      `json:"fixes,omitempty"`
+	Snapshot  collect.Snapshot  `json:"snapshot"`
+	Matches   []graph.RoleMatch `json:"matches"`
+	Findings  []rules.Finding   `json:"findings"`
+	Fixes     []report.Fix      `json:"fixes,omitempty"`
+	Migration migrate.Plan      `json:"migration,omitempty"`
 }
 
 // Options selects fixture or API inputs.
@@ -34,6 +36,7 @@ type Options struct {
 // Run collects inputs, matches claims, and evaluates rules.
 func Run(opts Options) (Result, error) {
 	var awsInv graph.Inventory
+	var gcpInv graph.GCPInventory
 	if opts.LiveAWS {
 		client, err := collect.NewIAMClient(context.Background())
 		if err != nil {
@@ -57,6 +60,7 @@ func Run(opts Options) (Result, error) {
 			return Result{}, err
 		}
 		awsInv = parsed.AWS
+		gcpInv = parsed.GCP
 	}
 	github, err := collect.ReadGitHub(collect.GitHubOptions{
 		Owner:      opts.Owner,
@@ -70,11 +74,14 @@ func Run(opts Options) (Result, error) {
 	}
 	matches := graph.Correlate(github, awsInv)
 	findings := rules.RankFindings(rules.Evaluate(github, awsInv, matches), awsInv.Roles)
+	findings = append(findings, rules.EvaluateGCP(gcpInv, github)...)
 	fixes := report.ProposeFixes(github, awsInv, matches)
+	migration, _ := migrate.Subjects(github.Repository, awsInv)
 	return Result{
-		Snapshot: collect.Snapshot{AWS: awsInv, GitHub: github},
-		Matches:  matches,
-		Findings: findings,
-		Fixes:    fixes,
+		Snapshot:  collect.Snapshot{AWS: awsInv, GCP: gcpInv, GitHub: github},
+		Matches:   matches,
+		Findings:  findings,
+		Fixes:     fixes,
+		Migration: migration,
 	}, nil
 }
