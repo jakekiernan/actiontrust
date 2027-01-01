@@ -11,6 +11,11 @@ import (
 	"os"
 )
 
+const (
+	exitOK    = 0
+	exitUsage = 2
+)
+
 const usage = `actiontrust finds over-permissive trust between GitHub Actions and cloud OIDC roles.
 
 Usage:
@@ -26,19 +31,40 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprint(stdout, usage)
-		return 0
+		return writeUsage(stdout, stderr)
+	}
+	if len(args) > 1 {
+		return writeUsageError(stderr, "expected at most one argument")
 	}
 
 	switch args[0] {
 	case "-h", "--help", "help":
-		fmt.Fprint(stdout, usage)
-		return 0
-	case "version":
-		fmt.Fprintln(stdout, "actiontrust 0.0.0-milestone0")
-		return 0
+		return writeUsage(stdout, stderr)
+	case "version", "--version":
+		if _, err := fmt.Fprintln(stdout, "actiontrust 0.0.0-milestone0"); err != nil {
+			return writeStderr(stderr, "actiontrust: write failed\n")
+		}
+		return exitOK
 	default:
-		fmt.Fprintf(stderr, "actiontrust: unknown command %q\n\n%s", args[0], usage)
-		return 2
+		return writeUsageError(stderr, fmt.Sprintf("unknown command %q", args[0]))
 	}
+}
+
+func writeUsage(stdout, stderr io.Writer) int {
+	if _, err := fmt.Fprint(stdout, usage); err != nil {
+		return writeStderr(stderr, "actiontrust: write failed\n")
+	}
+	return exitOK
+}
+
+func writeUsageError(stderr io.Writer, msg string) int {
+	if _, err := fmt.Fprintf(stderr, "actiontrust: %s\n\n%s", msg, usage); err != nil {
+		return exitUsage
+	}
+	return exitUsage
+}
+
+func writeStderr(stderr io.Writer, msg string) int {
+	_, _ = fmt.Fprint(stderr, msg)
+	return exitUsage
 }
