@@ -77,16 +77,16 @@ func TestParseTerraformPlanWellKnownManagedPolicies(t *testing.T) {
 			t.Fatalf("%s class = %q, want %q", arn, managed.Document.PrivilegeClass, class)
 		}
 		if !managed.Document.Unknown {
-			t.Fatalf("%s should keep the full document unknown", arn)
+			t.Fatalf("%s document = %+v", arn, managed.Document)
 		}
 		if !strings.Contains(managed.Document.Reason, "privilege class "+string(class)) {
 			t.Fatalf("%s reason = %q", arn, managed.Document.Reason)
 		}
 		if !strings.Contains(managed.Document.Reason, "live AWS collection") {
-			t.Fatalf("%s reason should mention live AWS collection: %q", arn, managed.Document.Reason)
+			t.Fatalf("%s reason = %q", arn, managed.Document.Reason)
 		}
 		if managed.Name.Value == "" {
-			t.Fatalf("%s missing well-known name", arn)
+			t.Fatalf("%s name empty", arn)
 		}
 	}
 }
@@ -149,15 +149,15 @@ func TestParseTerraformPlanUnresolvedManagedPolicyProvenance(t *testing.T) {
 	for _, policy := range managed {
 		if policy.ARN.Value == "arn:aws:iam::123456789012:policy/AdministratorAccess" {
 			if policy.Document.Unknown || policy.Document.PrivilegeClass != "" {
-				t.Fatalf("customer lookalike should use the plan document: %+v", policy)
+				t.Fatalf("lookalike = %+v", policy)
 			}
 			continue
 		}
 		if !policy.Document.Unknown {
-			t.Fatalf("unresolved policy should stay unknown: %+v", policy)
+			t.Fatalf("policy = %+v", policy)
 		}
 		if policy.Document.PrivilegeClass != "" {
-			t.Fatalf("customer policy should not get a well-known class: %+v", policy)
+			t.Fatalf("policy = %+v", policy)
 		}
 		if policy.Document.Reason != "managed policy document was not present in the plan; can be resolved by live AWS collection" {
 			t.Fatalf("reason = %q", policy.Document.Reason)
@@ -273,24 +273,22 @@ func TestParseTerraformPlanMaxBytesOption(t *testing.T) {
 
 	plan := `{"planned_values":{"root_module":{"resources":[]}}}`
 	if _, err := ParseTerraformPlan(strings.NewReader(plan), WithMaxPlanBytes(int64(len(plan)))); err != nil {
-		t.Fatalf("plan at the configured cap should parse: %v", err)
+		t.Fatal(err)
 	}
 	if _, err := ParseTerraformPlan(strings.NewReader(plan), WithMaxPlanBytes(int64(len(plan)-1))); err == nil || !strings.Contains(err.Error(), "exceeds") {
-		t.Fatalf("error = %v, want configured cap", err)
+		t.Fatalf("error = %v", err)
 	}
 	if _, err := ParseTerraformPlan(strings.NewReader(plan), WithMaxPlanBytes(0)); err == nil || !strings.Contains(err.Error(), "positive") {
-		t.Fatalf("error = %v, want positive cap", err)
+		t.Fatalf("error = %v", err)
 	}
 
-	// A plan larger than the previous 8 MiB default must succeed under the
-	// new 64 MiB default.
 	var buf bytes.Buffer
 	buf.WriteString(`{"planned_values":{"root_module":{"resources":[]}},"padding":"`)
 	buf.Write(bytes.Repeat([]byte("a"), 8<<20))
 	buf.WriteString(`"}`)
 	snap, err := ParseTerraformPlan(&buf)
 	if err != nil {
-		t.Fatalf("plan larger than 8 MiB should parse under the 64 MiB default: %v", err)
+		t.Fatal(err)
 	}
 	if len(snap.AWS.Roles) != 0 {
 		t.Fatalf("roles = %d, want 0", len(snap.AWS.Roles))
@@ -330,10 +328,10 @@ func TestLookupWellKnownManagedPolicy(t *testing.T) {
 		t.Fatalf("AdministratorAccess = %+v, %v", known, ok)
 	}
 	if _, ok := lookupWellKnownManagedPolicy("arn:aws:iam::123456789012:policy/AdministratorAccess"); ok {
-		t.Fatal("customer-managed AdministratorAccess must not match the well-known table")
+		t.Fatal("customer AdministratorAccess matched")
 	}
 	if _, ok := lookupWellKnownManagedPolicy("arn:aws:iam::aws:policy/job-function/ViewOnlyAccess"); ok {
-		t.Fatal("unlisted AWS managed policy must stay unknown")
+		t.Fatal("ViewOnlyAccess matched")
 	}
 
 	snap, err := ParseTerraformPlan(strings.NewReader(`{
@@ -376,17 +374,17 @@ func TestLookupWellKnownManagedPolicy(t *testing.T) {
 	}
 	managed := snap.AWS.Roles[0].Permissions.Managed[0]
 	if managed.Document.PrivilegeClass != graph.PrivilegeAdmin {
-		t.Fatalf("AWS managed AdministratorAccess should keep the well-known class: %+v", managed)
+		t.Fatalf("managed = %+v", managed)
 	}
 
 	if _, ok := lookupWellKnownManagedPolicy("not-an-arn"); ok {
-		t.Fatal("non-ARN must not match the well-known table")
+		t.Fatal("non-ARN matched")
 	}
 	if _, ok := lookupWellKnownManagedPolicy("arn:aws:iam::aws:policy/"); ok {
-		t.Fatal("empty AWS managed policy path must not match")
+		t.Fatal("empty path matched")
 	}
 	if _, ok := lookupWellKnownManagedPolicy("arn:aws:iam::aws:role/AdministratorAccess"); ok {
-		t.Fatal("AWS role ARN must not match the well-known policy table")
+		t.Fatal("role ARN matched")
 	}
 }
 
@@ -401,7 +399,7 @@ func TestRoleRefMatchesUnknownAndARN(t *testing.T) {
 		"role": json.RawMessage(`"arn:aws:iam::123456789012:role/payments-deploy"`),
 	}}
 	if !roleRefMatches(res, role) {
-		t.Fatal("attachment role ARN should match the collected role ARN")
+		t.Fatal("role ARN did not match")
 	}
 
 	unknownRole := collectedResource{
@@ -409,11 +407,11 @@ func TestRoleRefMatchesUnknownAndARN(t *testing.T) {
 		AfterUnknown: map[string]json.RawMessage{"role": json.RawMessage("true")},
 	}
 	if roleRefMatches(unknownRole, graph.CloudRole{Name: graph.StringField{Value: "payments-deploy"}}) {
-		t.Fatal("computed role reference must not match")
+		t.Fatal("computed role matched")
 	}
 
 	emptyRole := collectedResource{Values: map[string]json.RawMessage{"role": json.RawMessage(`""`)}}
 	if roleRefMatches(emptyRole, graph.CloudRole{Name: graph.StringField{Value: "payments-deploy"}}) {
-		t.Fatal("empty role reference must not match")
+		t.Fatal("empty role matched")
 	}
 }

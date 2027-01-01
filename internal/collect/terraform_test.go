@@ -52,7 +52,7 @@ func TestParseTerraformPlanFixtures(t *testing.T) {
 
 			snap, err := ParseTerraformPlan(file)
 			if err != nil {
-				t.Fatalf("ParseTerraformPlan: %v", err)
+				t.Fatal(err)
 			}
 			got, err := json.MarshalIndent(snap, "", "  ")
 			if err != nil {
@@ -116,7 +116,7 @@ func TestParseTerraformPlanRejectsOversizedInput(t *testing.T) {
 
 	_, err := ParseTerraformPlan(bytes.NewReader(bytes.Repeat([]byte("a"), 33)), WithMaxPlanBytes(32))
 	if err == nil || !strings.Contains(err.Error(), "exceeds 32 bytes") {
-		t.Fatalf("error = %v, want size limit", err)
+		t.Fatalf("error = %v", err)
 	}
 }
 
@@ -160,13 +160,13 @@ func TestParseTerraformPlanUnknownAndMissingFields(t *testing.T) {
 	}
 	role := snap.AWS.Roles[0]
 	if !role.Trust.Unknown {
-		t.Fatal("missing assume_role_policy should be unknown")
+		t.Fatal("missing assume_role_policy")
 	}
 	if len(role.Permissions.Managed) != 1 || !role.Permissions.Managed[0].ARN.Unknown {
-		t.Fatalf("attachment ARN should be unknown: %+v", role.Permissions.Managed)
+		t.Fatalf("managed = %+v", role.Permissions.Managed)
 	}
 	if len(snap.AWS.Providers) != 1 || !snap.AWS.Providers[0].ClientIDs.Unknown || !snap.AWS.Providers[0].ARN.Unknown {
-		t.Fatalf("provider unknown fields: %+v", snap.AWS.Providers)
+		t.Fatalf("providers = %+v", snap.AWS.Providers)
 	}
 }
 

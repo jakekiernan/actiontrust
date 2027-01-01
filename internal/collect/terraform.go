@@ -11,15 +11,11 @@ import (
 	"github.com/jakekiernan/actiontrust/internal/graph"
 )
 
-// DefaultMaxPlanBytes is the default Terraform plan JSON size cap: 64 MiB.
-// The cap exists so a hostile or accidental oversized plan cannot exhaust
-// memory while the collector reads and decodes the document. Callers can
-// raise or lower it with WithMaxPlanBytes. The parser rejects oversized
-// input; it does not truncate.
+// DefaultMaxPlanBytes caps plan JSON at 64 MiB. Plan files are untrusted;
+// an unbounded read is a memory DoS. Override with WithMaxPlanBytes.
 const DefaultMaxPlanBytes int64 = 64 << 20
 
-// MaxPlanBytes is the default plan size cap. It is kept as an alias of
-// DefaultMaxPlanBytes for callers that used the earlier constant name.
+// MaxPlanBytes is DefaultMaxPlanBytes.
 const MaxPlanBytes = DefaultMaxPlanBytes
 
 // PlanOption configures ParseTerraformPlan.
@@ -29,8 +25,7 @@ type planOptions struct {
 	maxBytes int64
 }
 
-// WithMaxPlanBytes sets the maximum plan JSON size in bytes.
-// A value less than 1 is rejected when the plan is parsed.
+// WithMaxPlanBytes sets the plan JSON size cap in bytes. Values below 1 fail.
 func WithMaxPlanBytes(n int64) PlanOption {
 	return func(o *planOptions) {
 		o.maxBytes = n
@@ -74,14 +69,9 @@ type collectedResource struct {
 	AfterUnknown map[string]json.RawMessage
 }
 
-// ParseTerraformPlan reads Terraform plan JSON and returns the AWS inventory.
-// Computed values listed in after_unknown become unknown fields. The parser
-// does not invent ARNs, policy documents, or client ID lists.
-//
-// Input larger than DefaultMaxPlanBytes is rejected. Pass WithMaxPlanBytes to
-// change that cap. The limit is a denial-of-service control: plan JSON is
-// untrusted input, and an unbounded read would let a hostile or accidental
-// oversized document exhaust memory.
+// ParseTerraformPlan reads terraform show -json output into an AWS inventory.
+// Values listed in after_unknown stay unknown; the parser does not invent
+// ARNs, policy documents, or client IDs. Input over the size cap is rejected.
 func ParseTerraformPlan(r io.Reader, opts ...PlanOption) (Snapshot, error) {
 	cfg := planOptions{maxBytes: DefaultMaxPlanBytes}
 	for _, opt := range opts {
@@ -94,6 +84,7 @@ func ParseTerraformPlan(r io.Reader, opts ...PlanOption) (Snapshot, error) {
 	}
 
 	reader := r
+	// LimitReader takes an int64 length; maxBytes+1 overflows at MaxInt64.
 	if cfg.maxBytes < math.MaxInt64 {
 		reader = io.LimitReader(r, cfg.maxBytes+1)
 	}
@@ -241,7 +232,11 @@ func parseRole(res collectedResource) (graph.CloudRole, error) {
 
 	if unknownField(res, "inline_policy") {
 		role.Permissions.Unknown = true
-		role.Permissions.Reason = joinReason(role.Permissions.Reason, "inline_policy is computed")
+		if role.Permissions.Reason == "" {
+			role.Permissions.Reason = "inline_policy is computed"
+		} else {
+			role.Permissions.Reason += "; inline_policy is computed"
+		}
 	} else if raw, ok := res.Values["inline_policy"]; ok {
 		inlines, err := parseInlineBlocks(raw)
 		if err != nil {
@@ -418,16 +413,16 @@ func roleRefMatches(res collectedResource, role graph.CloudRole) bool {
 	if ref == "" {
 		return false
 	}
-	if role.ARN.Known() && role.ARN.Value != "" && ref == role.ARN.Value {
+	if role.ARN.Known() && ref == role.ARN.Value {
 		return true
 	}
 	name := roleNameFromRef(ref)
-	return name != "" && role.Name.Known() && role.Name.Value != "" && name == role.Name.Value
+	return name != "" && role.Name.Known() && name == role.Name.Value
 }
 
-// roleNameFromRef returns the IAM role name from a role name or role ARN.
-// Role ARNs may include a path: arn:aws:iam::123456789012:role/service/payments-deploy
-// yields payments-deploy. A non-role ARN returns an empty string.
+// roleNameFromRef accepts a role name or IAM role ARN. The name is the last
+// path segment: arn:aws:iam::123456789012:role/service/payments-deploy ->
+// payments-deploy. Non-role ARNs return "".
 func roleNameFromRef(ref string) string {
 	if ref == "" {
 		return ""
@@ -566,11 +561,4 @@ func policyNameFromARN(arn string) string {
 		return ""
 	}
 	return arn[i+len(marker):]
-}
-
-func joinReason(existing, next string) string {
-	if existing == "" {
-		return next
-	}
-	return existing + "; " + next
 }

@@ -1,19 +1,18 @@
 package graph
 
-// StringField is a collected string that may be unknown.
-// Unknown values must not be replaced with guesses.
+// StringField is a collected string. Unknown values stay unknown.
 type StringField struct {
 	Value   string `json:"value,omitempty"`
 	Unknown bool   `json:"unknown,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 }
 
-// Known reports whether the field has a usable value.
+// Known reports whether Unknown is unset.
 func (f StringField) Known() bool {
 	return !f.Unknown
 }
 
-// StringListField is a collected string list that may be unknown.
+// StringListField is a collected string list. Unknown values stay unknown.
 type StringListField struct {
 	Values  []string `json:"values,omitempty"`
 	Unknown bool     `json:"unknown,omitempty"`
@@ -63,23 +62,22 @@ type PermissionStatement struct {
 	NotResources []string `json:"not_resources,omitempty"`
 }
 
-// PrivilegeClass is the coarse permission rank used when a full policy
-// document is unavailable. Empty means the class was not assigned.
+// PrivilegeClass is a coarse rank used when the policy document is missing.
+// Empty means unset.
 type PrivilegeClass string
 
 const (
 	// PrivilegeAdmin can rewrite IAM or grant unrestricted access.
 	PrivilegeAdmin PrivilegeClass = "admin"
-	// PrivilegeWrite can mutate data or infrastructure without the admin cases.
+	// PrivilegeWrite mutates data or infrastructure short of the admin cases.
 	PrivilegeWrite PrivilegeClass = "write"
 	// PrivilegeRead is limited to read APIs.
 	PrivilegeRead PrivilegeClass = "read"
 )
 
-// PolicyDocument is a normalized IAM identity policy.
-// PrivilegeClass may be set for a well-known AWS managed policy even when
-// Statements are absent. Ranking can use that class offline. Unknown still
-// means the full document was not collected.
+// PolicyDocument is a normalized IAM identity policy. PrivilegeClass may be
+// set for a well-known AWS managed policy while Unknown still means the full
+// document was not collected.
 type PolicyDocument struct {
 	Unknown        bool                  `json:"unknown,omitempty"`
 	Reason         string                `json:"reason,omitempty"`
@@ -111,7 +109,7 @@ type PermissionSet struct {
 	Inline   []InlinePolicy  `json:"inline,omitempty"`
 }
 
-// CloudRole is one IAM role extracted from Terraform or, later, live AWS.
+// CloudRole is one IAM role from Terraform or live AWS.
 type CloudRole struct {
 	Address     string        `json:"address"`
 	Name        StringField   `json:"name"`

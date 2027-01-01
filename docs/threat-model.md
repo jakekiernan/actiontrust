@@ -1,6 +1,6 @@
 # actiontrust threat model
 
-Milestone 0. This model covers the systems actiontrust analyzes and the threats to actiontrust itself. Examples use synthetic identifiers only.
+This model covers the systems actiontrust analyzes and the threats to actiontrust itself. Examples use synthetic identifiers only.
 
 ## System under analysis
 
@@ -219,7 +219,7 @@ Controls:
 - Read-only fine-grained permissions: contents, metadata, actions, environments, and rulesets as needed. Administration only if classic branch protection cannot be read any other way.
 - Tokens come from the environment or GitHub Actions OIDC to a GitHub App, never from committed files.
 - Collectors redact authorization headers in errors.
-- Collectors enforce input size limits and do not follow redirects to unexpected hosts. Terraform plan JSON is capped at 64 MiB by default, and the cap is configurable, so a hostile or accidental oversized plan cannot exhaust memory. Oversized input is rejected, not truncated.
+- Collectors enforce input size limits and do not follow redirects to unexpected hosts. Terraform plan JSON is capped at 64 MiB by default (`collect.WithMaxPlanBytes` overrides it). Oversized input is rejected, not truncated.
 - Fixtures contain no real tokens.
 - The CLI refuses to print raw tokens.
 
@@ -273,7 +273,7 @@ Current and planned controls:
 - OpenSSF Scorecard on the default branch
 - Later: GoReleaser, keyless cosign, Syft SBOM, GitHub artifact attestations and SLSA provenance, GHCR image pinned by digest, a GitHub Action that runs a pinned release
 
-Milestone 0 already pins CI actions by commit SHA and keeps pull-request workflow permissions read-only. Signed releases are still future work.
+CI actions are pinned by commit SHA, and pull-request workflow permissions are read-only. Signed releases are still future work.
 
 ### Report and fix integrity
 
@@ -298,7 +298,7 @@ Threats:
 
 Controls:
 
-- No third-party Go modules in milestone 0.
+- No third-party Go modules yet.
 - `govulncheck` against the standard library and any future modules.
 - SHA-pinned Actions.
 - Dependabot for Actions and Go modules.

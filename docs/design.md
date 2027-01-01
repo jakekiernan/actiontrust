@@ -1,6 +1,6 @@
 # actiontrust design
 
-Milestone 0. This document is the review artifact for architecture, claim matching, and explicit tradeoffs. Implementation of collectors and rules starts only after this review.
+Architecture, claim matching, and the tradeoffs behind them. Week 1 implements the Terraform plan parser. GitHub collection and rules come later.
 
 All examples use synthetic identifiers: AWS account `123456789012`, organization `example-org`, repository `payments-api`.
 
@@ -117,7 +117,7 @@ Scan flow:
 4. Permission ranking orders findings by the role's permission class. Ranking does not drop a confirmed trust bug.
 5. Report writers render findings. Fix generation proposes a Terraform diff only when the intended deploy path is known.
 
-The CLI in `cmd/actiontrust` wires these packages. Milestone 0 compiles the boundaries and the shared result types. It does not collect or match.
+The CLI in `cmd/actiontrust` wires these packages. It currently prints help; scanning is not wired yet.
 
 ## Package boundaries
 
@@ -133,7 +133,7 @@ Collectors fail closed on parse errors for a given document and continue with th
 
 `internal` packages keep the scanner implementation private. A later GitHub Action and demo harness call the CLI.
 
-Milestone 0 defines these contracts in code:
+These contracts are in code:
 
 - `graph.MatchResult` is `allow`, `deny`, or `unknown`.
 - `graph.SubjectFormat` is `legacy`, `immutable`, `custom`, or `unknown`.
@@ -211,7 +211,7 @@ Primary AWS input for pull-request review. Parse planned `aws_iam_role` resource
 
 Role policy resources (`aws_iam_role_policy`, `aws_iam_role_policy_attachment`) may name the role by name or by ARN. The parser normalizes a role ARN to the role name, including ARNs that contain a path such as `arn:aws:iam::123456789012:role/service/payments-deploy`.
 
-A managed policy referenced by ARN but not defined in the same plan stays `unknown`. The unknown reason records that the later live AWS collector can resolve the document. The exception is a small built-in table of well-known AWS managed policy ARNs. Those policies keep the full document `unknown`, and they also record a privilege class so ranking can run offline:
+A managed policy referenced by ARN but not defined in the same plan stays `unknown`. The reason notes that live AWS collection can resolve the document. Four well-known AWS managed policies are the exception: the document stays `unknown`, and the parser records a privilege class so ranking can run offline:
 
 | ARN | Privilege class |
 | --- | --- |
@@ -227,7 +227,7 @@ The same policy path is recognized in other partitions. Limits of that table:
 - A customer-managed policy that reuses one of these names is not treated as well-known.
 - The parser does not invent policy statements for these ARNs.
 
-Plan JSON larger than 64 MiB is rejected by default. The cap exists because plan JSON is untrusted input: an unbounded read would let a hostile or accidental oversized document exhaust memory. The cap is configurable with `collect.WithMaxPlanBytes`. The parser rejects oversized input; it does not truncate. The CLI will expose the same limit when scanning lands.
+Plan JSON larger than 64 MiB is rejected by default. Plan files are untrusted input; an unbounded read is a memory DoS. Override the cap with `collect.WithMaxPlanBytes`. Oversized input is rejected, not truncated. The scan command should expose the same limit.
 
 Limitations that become `unknown` or partial inventory:
 
@@ -568,4 +568,4 @@ Revisit CEL only if users need repo-local custom rules after the MVP.
 - W5: GCP WIF or immutable-subject migration helper, demo script, blog draft
 - W6: polish
 
-Milestone 0 stops at design, threat model, and a compiling skeleton. Week 1 adds synthetic fixtures and the Terraform plan parser. GitHub collection and rules remain later work.
+Week 1 has the design, threat model, fixtures, and Terraform plan parser. GitHub collection and rules are next.

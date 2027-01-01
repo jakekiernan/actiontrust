@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 )
@@ -113,14 +114,8 @@ func TestRunWriteFailure(t *testing.T) {
 func TestRunUsageErrorWriteFailure(t *testing.T) {
 	t.Parallel()
 
-	code := run([]string{"scan"}, ioDiscard{}, failWriter{})
+	code := run([]string{"scan"}, io.Discard, failWriter{})
 	if code != exitUsage {
 		t.Fatalf("exit code = %d, want %d", code, exitUsage)
 	}
-}
-
-type ioDiscard struct{}
-
-func (ioDiscard) Write(p []byte) (int, error) {
-	return len(p), nil
 }

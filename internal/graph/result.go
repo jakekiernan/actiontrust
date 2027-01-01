@@ -16,7 +16,7 @@ const (
 	MatchUnknown MatchResult = "unknown"
 )
 
-// Valid reports whether r is one of the defined match results.
+// Valid reports whether r is a defined match result.
 func (r MatchResult) Valid() bool {
 	switch r {
 	case MatchAllow, MatchDeny, MatchUnknown:
@@ -40,7 +40,7 @@ const (
 	SubjectUnknown SubjectFormat = "unknown"
 )
 
-// Valid reports whether f is one of the defined subject formats.
+// Valid reports whether f is a defined subject format.
 func (f SubjectFormat) Valid() bool {
 	switch f {
 	case SubjectLegacy, SubjectImmutable, SubjectCustom, SubjectUnknown:
