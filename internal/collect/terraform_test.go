@@ -114,8 +114,8 @@ func TestParseTerraformPlanErrors(t *testing.T) {
 func TestParseTerraformPlanRejectsOversizedInput(t *testing.T) {
 	t.Parallel()
 
-	_, err := ParseTerraformPlan(bytes.NewReader(bytes.Repeat([]byte("a"), MaxPlanBytes+1)))
-	if err == nil || !strings.Contains(err.Error(), "exceeds") {
+	_, err := ParseTerraformPlan(bytes.NewReader(bytes.Repeat([]byte("a"), 33)), WithMaxPlanBytes(32))
+	if err == nil || !strings.Contains(err.Error(), "exceeds 32 bytes") {
 		t.Fatalf("error = %v, want size limit", err)
 	}
 }

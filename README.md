@@ -12,7 +12,7 @@ AWS is the first cloud target. GCP Workload Identity Federation is planned later
 
 ## Status
 
-Week 1 adds a Terraform plan JSON parser and synthetic fixtures. GitHub collection, claim matching, rules, and reports are not implemented yet. The CLI builds and prints help; it does not scan.
+Week 1 adds a Terraform plan JSON parser and synthetic fixtures. The parser links role policies by name or ARN, records privilege class for a small well-known AWS managed policy table, and caps plan input at 64 MiB by default. GitHub collection, claim matching, rules, and reports are not implemented yet. The CLI builds and prints help; it does not scan.
 
 - Design: [docs/design.md](docs/design.md)
 - Threat model: [docs/threat-model.md](docs/threat-model.md)

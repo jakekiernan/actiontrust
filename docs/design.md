@@ -209,10 +209,31 @@ Custom subject templates replace the default. When `include_claim_keys` is prese
 
 Primary AWS input for pull-request review. Parse planned `aws_iam_role` resources for `assume_role_policy`, managed policy attachments, inline policies, and permission boundaries. Prefer the planned values over state so a PR can be evaluated before apply. Also parse `aws_iam_openid_connect_provider` client ID lists when the plan contains them.
 
+Role policy resources (`aws_iam_role_policy`, `aws_iam_role_policy_attachment`) may name the role by name or by ARN. The parser normalizes a role ARN to the role name, including ARNs that contain a path such as `arn:aws:iam::123456789012:role/service/payments-deploy`.
+
+A managed policy referenced by ARN but not defined in the same plan stays `unknown`. The unknown reason records that the later live AWS collector can resolve the document. The exception is a small built-in table of well-known AWS managed policy ARNs. Those policies keep the full document `unknown`, and they also record a privilege class so ranking can run offline:
+
+| ARN | Privilege class |
+| --- | --- |
+| `arn:aws:iam::aws:policy/AdministratorAccess` | `admin` |
+| `arn:aws:iam::aws:policy/IAMFullAccess` | `admin` |
+| `arn:aws:iam::aws:policy/PowerUserAccess` | `write` |
+| `arn:aws:iam::aws:policy/ReadOnlyAccess` | `read` |
+
+The same policy path is recognized in other partitions. Limits of that table:
+
+- AWS can change a managed policy document. The class is a ranking hint, not the current policy JSON.
+- Unlisted AWS managed policies, and every customer-managed policy, stay `unknown` until the document is in the plan or live AWS collection resolves it.
+- A customer-managed policy that reuses one of these names is not treated as well-known.
+- The parser does not invent policy statements for these ARNs.
+
+Plan JSON larger than 64 MiB is rejected by default. The cap exists because plan JSON is untrusted input: an unbounded read would let a hostile or accidental oversized document exhaust memory. The cap is configurable with `collect.WithMaxPlanBytes`. The parser rejects oversized input; it does not truncate. The CLI will expose the same limit when scanning lands.
+
 Limitations that become `unknown` or partial inventory:
 
 - Trust policies computed at apply time from unknown values
 - Policies attached outside the plan
+- Managed policy documents that are neither in the plan nor in the well-known table
 - Permission boundaries or SCPs not present in the plan
 - OIDC provider client IDs absent from the plan
 
@@ -450,7 +471,7 @@ Inputs, in order:
 
 1. Permissions boundary, if collected. The effective allow set is the intersection of identity policies and the boundary.
 2. Attached managed policies and inline policies.
-3. If live IAM is unavailable, Terraform plan policies only. Missing attachments make the rank `unknown`.
+3. If live IAM is unavailable, Terraform plan policies only. Missing attachments make the rank `unknown`, except a well-known AWS managed policy whose privilege class is recorded by the parser.
 
 Classification:
 

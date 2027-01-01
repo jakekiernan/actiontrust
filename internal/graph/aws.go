@@ -63,11 +63,28 @@ type PermissionStatement struct {
 	NotResources []string `json:"not_resources,omitempty"`
 }
 
+// PrivilegeClass is the coarse permission rank used when a full policy
+// document is unavailable. Empty means the class was not assigned.
+type PrivilegeClass string
+
+const (
+	// PrivilegeAdmin can rewrite IAM or grant unrestricted access.
+	PrivilegeAdmin PrivilegeClass = "admin"
+	// PrivilegeWrite can mutate data or infrastructure without the admin cases.
+	PrivilegeWrite PrivilegeClass = "write"
+	// PrivilegeRead is limited to read APIs.
+	PrivilegeRead PrivilegeClass = "read"
+)
+
 // PolicyDocument is a normalized IAM identity policy.
+// PrivilegeClass may be set for a well-known AWS managed policy even when
+// Statements are absent. Ranking can use that class offline. Unknown still
+// means the full document was not collected.
 type PolicyDocument struct {
-	Unknown    bool                  `json:"unknown,omitempty"`
-	Reason     string                `json:"reason,omitempty"`
-	Statements []PermissionStatement `json:"statements,omitempty"`
+	Unknown        bool                  `json:"unknown,omitempty"`
+	Reason         string                `json:"reason,omitempty"`
+	PrivilegeClass PrivilegeClass        `json:"privilege_class,omitempty"`
+	Statements     []PermissionStatement `json:"statements,omitempty"`
 }
 
 // ManagedPolicy is a managed policy attached to a role.

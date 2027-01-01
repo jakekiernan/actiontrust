@@ -219,7 +219,7 @@ Controls:
 - Read-only fine-grained permissions: contents, metadata, actions, environments, and rulesets as needed. Administration only if classic branch protection cannot be read any other way.
 - Tokens come from the environment or GitHub Actions OIDC to a GitHub App, never from committed files.
 - Collectors redact authorization headers in errors.
-- Collectors enforce input size limits and do not follow redirects to unexpected hosts.
+- Collectors enforce input size limits and do not follow redirects to unexpected hosts. Terraform plan JSON is capped at 64 MiB by default, and the cap is configurable, so a hostile or accidental oversized plan cannot exhaust memory. Oversized input is rejected, not truncated.
 - Fixtures contain no real tokens.
 - The CLI refuses to print raw tokens.
 
