@@ -26,7 +26,7 @@ Those two control planes drift apart. A trust policy such as:
 }
 ```
 
-looks scoped to `prod`. If the `prod` environment has no required reviewers, no deployment-branch policy, and a workflow on `pull_request_target` can reach a job with `id-token: write`, an untrusted change can still obtain the role.
+looks scoped to `prod`. If the `prod` environment has no required reviewers, allows administrator bypass, and a workflow on `pull_request_target` can reach a job with `id-token: write`, an untrusted change can still obtain the role. A job that names an environment receives an environment subject even when the trigger is `pull_request_target`.
 
 Existing tools usually inspect one side:
 
@@ -58,6 +58,7 @@ GitHub also changed the default OIDC `sub` claim. Repositories created after 15 
 - GitHub Enterprise Server. Immutable subject claims are documented as unavailable on GHES.
 - Executing untrusted workflow code or requesting live OIDC tokens during a scan.
 - Using employer, customer, or production data in fixtures or examples.
+- Proving that a required reviewer will reject a malicious change. Reviewers are a gate, not a guarantee.
 
 ## Architecture
 
@@ -113,10 +114,10 @@ Scan flow:
 1. Collectors produce typed snapshots and record which inputs were missing or unauthorized.
 2. The graph enumerates claim sets each job can mint, then evaluates each candidate role trust policy against those claim sets.
 3. Rules inspect matched paths, GitHub protections, subject-format consistency, and leftover roles.
-4. Permission ranking lifts or lowers severity using the role's identity policies.
+4. Permission ranking orders findings by the role's permission class. Ranking does not drop a confirmed trust bug.
 5. Report writers render findings. Fix generation proposes a Terraform diff only when the intended deploy path is known.
 
-The CLI in `cmd/actiontrust` wires these packages. Milestone 0 only compiles the boundaries.
+The CLI in `cmd/actiontrust` wires these packages. Milestone 0 compiles the boundaries and the shared result types. It does not collect or match.
 
 ## Package boundaries
 
@@ -132,44 +133,54 @@ Collectors fail closed on parse errors for a given document and continue with th
 
 `internal` packages keep the scanner implementation private. A later GitHub Action and demo harness call the CLI.
 
+Milestone 0 defines these contracts in code:
+
+- `graph.MatchResult` is `allow`, `deny`, or `unknown`.
+- `graph.SubjectFormat` is `legacy`, `immutable`, `custom`, or `unknown`.
+- `rules.Finding` carries rule ID, severity, and match result.
+
 ## Data model
 
-The graph is a directed correlation model, not a general cloud inventory.
+The graph is a directed correlation model, not a general cloud inventory. The model has to carry every fact the planned rules read. A rule that needs a field the graph does not store cannot be implemented without guessing.
 
 ### Nodes
 
 | Node | Identity | Key fields |
 | --- | --- | --- |
-| `Repository` | `owner/name` plus numeric `repository_id` and `repository_owner_id` | visibility, default branch, OIDC `sub_claim_prefix`, `use_immutable_subject`, custom `include_claim_keys` |
-| `Workflow` | repository + path | triggers, workflow-level `permissions` |
-| `Job` | workflow + job ID | `permissions`, `environment`, reusable workflow ref, `needs` |
-| `Environment` | repository + name | required reviewers, wait timer, deployment branch policy, protection rules |
-| `RefProtection` | repository + ref pattern | rulesets and classic branch protection: required reviews, status checks, restrict pushes |
-| `ClaimSet` | job + trigger + ref or environment | predicted `sub`, `aud`, `repository_id`, `repository_owner_id`, `ref`, `environment`, `job_workflow_ref`, subject format |
-| `OIDCProvider` | issuer URL | `https://token.actions.githubusercontent.com` |
-| `CloudRole` | AWS role ARN | trust policy statements |
-| `PermissionSet` | role ARN | attached managed policies, inline policies, permission boundary ARN if known |
-| `Finding` | rule ID + graph path | severity, rank, evidence, unknown reasons, fix hint |
+| `Repository` | `owner/name` plus numeric `repository_id` and `repository_owner_id` | visibility, default branch, default workflow permissions, fork-PR token policy, OIDC `sub_claim_prefix`, `use_immutable_subject`, custom `include_claim_keys` |
+| `Workflow` | repository + path | triggers, trigger filters, workflow-level `permissions` |
+| `Job` | workflow + job ID | effective `permissions`, `environment`, `if`, `needs`, reusable workflow ref, checkout refs, steps that execute repository or artifact content |
+| `Trigger` | workflow + event name | `push`, `pull_request`, `pull_request_target`, `workflow_run`, `issue_comment`, `schedule`, `workflow_dispatch`, and others |
+| `Environment` | repository + name | required reviewers, prevent self-review, wait timer, administrator bypass, deployment branch policy, custom protection rules, whether the environment was auto-created |
+| `RefProtection` | repository + ref pattern | rulesets and classic branch protection: required reviews, status checks, restrict pushes, bypass actors |
+| `ClaimSet` | job + trigger + ref or environment | predicted `sub`, `aud`, `event_name`, `ref`, `ref_protected`, `environment`, `repository_id`, `repository_owner_id`, `job_workflow_ref`, `workflow`, subject format, prediction confidence |
+| `OIDCProvider` | issuer URL | client ID list registered on the IAM OIDC provider |
+| `CloudRole` | AWS role ARN | trust policy statements, including `Sid`, `Effect`, `Principal`, `NotPrincipal`, `Action`, `NotAction`, and `Condition` |
+| `PermissionSet` | role ARN | attached managed policies, inline policies, permission boundary |
+| `Finding` | rule ID + graph path | severity, permission class, match result, evidence, unknown reasons, fix hint |
 
 ### Edges
 
-- `Repository` contains `Workflow`, `Environment`, and `RefProtection`.
+- `Repository` contains `Workflow`, `Environment`, `RefProtection`, and `Trigger` through workflows.
 - `Workflow` contains `Job`.
 - `Job` may target `Environment`.
-- `Job` emits one or more `ClaimSet` nodes.
-- `ClaimSet` matches `CloudRole` with result `allow`, `deny`, or `unknown`.
-- `CloudRole` has `PermissionSet`.
+- `Job` depends on other jobs through `needs`.
+- `Job` emits one or more `ClaimSet` nodes, one per reachable trigger and ref or environment.
+- `ClaimSet` matches `CloudRole` with result `allow`, `deny`, or `unknown`, and records the statement that decided it.
+- `CloudRole` trusts an `OIDCProvider` and has a `PermissionSet`.
 - `Finding` cites the path that justified it.
 
 ### Match result
 
 ```text
-allow    every evaluated condition is understood and satisfied
-deny     at least one understood condition is unsatisfied
-unknown  a condition, claim, or required GitHub fact cannot be evaluated
+allow    every evaluated condition is understood and satisfied, and no understood deny applies
+deny     an understood allow condition failed, or an understood deny applies
+unknown  a condition, claim, deny, or required GitHub fact cannot be evaluated, and no understood deny already decided the statement
 ```
 
 `unknown` is a first-class result. Downstream rules may still report a separate finding about missing evidence. They must not convert `unknown` into `allow` to "be safe" or into `deny` to "reduce noise".
+
+If one candidate claim set is `allow` and another is `unknown`, the job-to-role edge is `allow` for the proven path and still records the unknown path. A rule that needs a definite negative, such as "no workflow can assume this role", requires every candidate to be `deny`.
 
 ### Subject format
 
@@ -178,25 +189,36 @@ legacy:     repo:OWNER/REPO:CONTEXT
 immutable:  repo:OWNER@OWNER-ID/REPO@REPO-ID:CONTEXT
 ```
 
-`CONTEXT` is one of `environment:NAME`, `pull_request`, `ref:refs/heads/BRANCH`, or `ref:refs/tags/TAG`, following GitHub's documented precedence: environment if the job references one, otherwise `pull_request` for that event, otherwise the git ref. Colons inside metadata values are encoded as `%3A`.
+GitHub documents this precedence for the default subject:
 
-Custom subject templates replace this default. When `include_claim_keys` is present, the graph builds `sub` from those keys. For repositories on the immutable format, GitHub documents that owner and repository IDs remain in the `repo` segment even when claims are customized.
+1. If the job references an environment, `CONTEXT` is `environment:NAME`.
+2. Otherwise, if the workflow was triggered by a `pull_request` event, `CONTEXT` is `pull_request`.
+3. Otherwise, `CONTEXT` is `ref:refs/heads/BRANCH` or `ref:refs/tags/TAG`.
+
+Colons inside metadata values are encoded as `%3A`.
+
+GitHub's OIDC reference names the `pull_request` event for the second case. It does not publish a separate subject formula for `pull_request_target`, `pull_request_review`, or `pull_request_review_comment`. The variables reference says `pull_request_target` uses the base branch ref, while the events table says that event's `GITHUB_REF` is the default branch. Those two GitHub pages disagree. Until a fixture or a documented claim dump settles the `sub` value, a job with no environment on `pull_request_target` produces an `unknown` subject prediction. The matcher must not silently treat that job as `:pull_request` or as `ref:refs/heads/<base>`.
+
+`workflow_run`, `issue_comment`, and `schedule` run on the default branch according to the events reference. If the job has no environment, the predicted subject is the default-branch ref, with `event_name` recorded separately. AWS's documented GitHub condition keys do not include `event_name`, so a trust policy that allows the default-branch subject also allows those events unless some other collected claim distinguishes them.
+
+Custom subject templates replace the default. When `include_claim_keys` is present, the graph builds `sub` from those keys. For repositories on the immutable format, GitHub documents that owner and repository IDs remain in the `repo` segment even when claims are customized.
 
 ## Collectors
 
 ### Terraform plan JSON
 
-Primary AWS input for pull-request review. Parse planned `aws_iam_role` resources for `assume_role_policy`, managed policy attachments, and inline policies. Prefer the planned values over state so a PR can be evaluated before apply.
+Primary AWS input for pull-request review. Parse planned `aws_iam_role` resources for `assume_role_policy`, managed policy attachments, inline policies, and permission boundaries. Prefer the planned values over state so a PR can be evaluated before apply. Also parse `aws_iam_openid_connect_provider` client ID lists when the plan contains them.
 
 Limitations that become `unknown` or partial inventory:
 
 - Trust policies computed at apply time from unknown values
 - Policies attached outside the plan
 - Permission boundaries or SCPs not present in the plan
+- OIDC provider client IDs absent from the plan
 
 ### Read-only live AWS IAM
 
-Optional. Intended actions are list and get only, for example `iam:ListRoles`, `iam:GetRole`, `iam:ListAttachedRolePolicies`, `iam:GetPolicy`, `iam:GetPolicyVersion`, `iam:ListRolePolicies`, `iam:GetRolePolicy`, and `iam:ListOpenIDConnectProviders`. The collector never calls `sts:AssumeRole` on scanned deployment roles and never writes IAM.
+Optional. Intended actions are list and get only, for example `iam:ListRoles`, `iam:GetRole`, `iam:ListAttachedRolePolicies`, `iam:GetPolicy`, `iam:GetPolicyVersion`, `iam:ListRolePolicies`, `iam:GetRolePolicy`, `iam:ListOpenIDConnectProviders`, and `iam:GetOpenIDConnectProvider`. The collector never calls `sts:AssumeRole` on scanned deployment roles and never writes IAM.
 
 Live collection is for default-branch or scheduled scans. Fork pull requests do not receive AWS credentials.
 
@@ -211,6 +233,7 @@ From the API, read-only:
 - Environments, deployment branch policies, and protection rules
 - Rulesets and classic branch protection
 - Organization OIDC customization when the token can read it
+- Repository and organization default workflow permissions when the token can read them
 
 On 1 January 2027 the public customization endpoint returned:
 
@@ -227,6 +250,8 @@ for this repository, created after 15 July 2026, and:
 for `octocat/Hello-World`, which still uses the legacy prefix. The collector should trust `sub_claim_prefix` from GitHub over a locally reconstructed prefix.
 
 Branch protection reads can require Administration permission. If the token cannot read protections, environment and branch rules that affect a finding become `unknown`.
+
+Workflow files larger than a fixed collector limit are rejected as input errors. The limit exists so a hostile checkout cannot exhaust memory during a scan. The exact limit is an implementation constant, not a silent truncation.
 
 ## Claim matching
 
@@ -260,6 +285,8 @@ Sources:
 - [Configuring OpenID Connect in Amazon Web Services](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
 - [Immutable subject claims for GitHub Actions OIDC tokens](https://blog.github.com/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens/), including the 10 June 2026 note that the name/ID delimiter is `@`
 - [REST API endpoints for GitHub Actions OIDC](https://docs.github.com/en/rest/actions/oidc) for `use_immutable_subject`
+- [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows) for `GITHUB_REF` on `pull_request_target` and `workflow_run`
+- [Variables reference](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) for `GITHUB_REF` and `GITHUB_REF_PROTECTED`
 
 The changelog states that a preview endpoint shows the subject prefix. The live repository customization response includes `sub_claim_prefix`, which actiontrust will treat as the authoritative prefix.
 
@@ -267,31 +294,62 @@ Immutable subjects are not available on GitHub Enterprise Server.
 
 ### Building candidate claim sets
 
-For each job that can receive `id-token: write`:
+For each job:
 
-1. Resolve effective permissions from job, then workflow, then repository default. If the default cannot be collected, permission reachability is `unknown`.
-2. Resolve subject format from `sub_claim_prefix` when available. Otherwise use collected IDs and `use_immutable_subject`. If the format cannot be determined, matching against `sub` is `unknown`.
-3. Enumerate triggers that can start the workflow.
-4. If the job sets `environment`, emit environment subjects for each environment name the job can use. If the environment name is an expression that cannot be resolved, emit `unknown`.
-5. If the job has no environment and the trigger is `pull_request`, emit the `pull_request` subject.
-6. Otherwise emit ref subjects for refs the trigger and branch filters can select. Unresolved filters widen the candidate set only when the widening is explicit; otherwise `unknown`.
-7. Fill additional claims AWS can condition on when they are known: `aud`, `repository_id`, `repository_owner_id`, `ref`, `environment`, `job_workflow_ref`, `workflow`, `actor_id`.
+1. Resolve effective permissions. Start from the repository default. A workflow-level `permissions` block replaces that default. A job-level `permissions` block replaces the workflow-level block; it does not merge with it. Any scope omitted from an explicit block is `none`. See [workflow syntax permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
+2. Requesting an OIDC token requires `id-token: write`. If the effective permission is not `write`, the job emits no claim set. If the default cannot be collected and neither the workflow nor the job sets `permissions`, reachability is `unknown`.
+3. For a `pull_request` event from a fork, GitHub documents that write permissions are reduced unless the repository sends write tokens to fork pull requests. `id-token` has no `read` level, so a fork `pull_request` job is treated as unable to mint an OIDC token unless that setting is known to be enabled. If the setting cannot be read, the result is `unknown`.
+4. `pull_request_target` runs in the base repository context and can receive write permissions, including `id-token: write`, even for fork pull requests. See [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
+5. Resolve subject format from `sub_claim_prefix` when available. Otherwise use collected IDs and `use_immutable_subject`. If the format cannot be determined, matching against `sub` is `unknown`.
+6. Enumerate triggers that can start the workflow, including trigger filters.
+7. If the job sets `environment`, emit environment subjects. Environment names are case-insensitive on GitHub; the matcher compares the predicted claim to the policy with the policy operator's case rules. If the environment name is an expression that cannot be resolved, emit `unknown`.
+8. If the job has no environment and the trigger is `pull_request`, emit the `pull_request` subject.
+9. If the job has no environment and the trigger is `pull_request_target`, the subject prediction is `unknown` until the claim shape is verified. Record both the documented `GITHUB_REF` facts and the missing OIDC formula.
+10. Otherwise emit ref subjects for refs the trigger and branch filters can select. `workflow_run`, `issue_comment`, and `schedule` use the default branch. Unresolved filters widen the candidate set only when the widening is explicit; otherwise `unknown`.
+11. Fill additional claims when they are known: `aud`, `event_name`, `ref`, `repository_id`, `repository_owner_id`, `job_workflow_ref`, `workflow`, `actor_id`.
 
-Default `aud` for GitHub's AWS guide is `sts.amazonaws.com` when using the official credentials action. A workflow can request a custom audience. If the audience cannot be determined, `aud` matching is `unknown`.
+Default `aud` is the repository owner URL, such as `https://github.com/example-org`, unless the workflow requests another audience. GitHub's AWS guide uses `sts.amazonaws.com` because the official credentials action requests that audience. The matcher uses the audience the job actually requests. If the audience cannot be determined, `aud` matching is `unknown`.
 
-Reusable workflows: GitHub documents that `job_workflow_ref` identifies the reusable workflow. The token is still minted in a repository context. Matching uses the caller repository's subject format and IDs, plus `job_workflow_ref` when the trust policy or a custom subject template requires it.
+The IAM OIDC provider also has a client ID list. A token whose audience is not registered on the provider is rejected by STS even if the role trust policy omits `aud`. If the provider client IDs were not collected, audience acceptance at the provider is `unknown`.
+
+Reusable workflows: GitHub documents that `job_workflow_ref` identifies the reusable workflow. The token is still minted in a caller repository context. A called workflow cannot grant itself more permission than the caller holds. For a reusable workflow outside the caller's organization or enterprise, GitHub requires `id-token: write` on the caller. Matching uses the caller repository's subject format and IDs, plus `job_workflow_ref` when the trust policy or a custom subject template requires it.
+
+Job `if:` conditions that can be evaluated from collected facts remove unreachable claim sets. An `if:` expression that cannot be evaluated leaves the claim set in place and marks reachability `unknown` only when the rule needs a definite answer.
 
 ### Evaluating AWS trust policies
 
-For each `Allow` statement whose principal is the GitHub OIDC provider:
+The role trust policy is the authorization decision for `sts:AssumeRoleWithWebIdentity`. The caller is not an AWS principal, so identity policies on the caller are not part of the assume decision. An explicit deny overrides an allow. An allow is required.
 
-1. Confirm `Action` includes `sts:AssumeRoleWithWebIdentity` or `sts:*`.
-2. Evaluate `Condition` with IAM semantics for the operators actiontrust implements: `StringEquals`, `StringNotEquals`, `StringEqualsIgnoreCase`, `StringLike`, `StringNotLike`, and `Null` for absent claims.
-3. A missing `Condition` block on a GitHub OIDC principal is an allow for any token from that issuer that the provider accepts. That is a finding, not an unknown.
-4. Multiple values for one key are OR. Multiple keys are AND. Multiple statements are OR.
-5. `Deny` statements are evaluated the same way. An unknown deny stays unknown.
+For each statement:
 
-GitHub's AWS guide historically said custom OIDC claims were unavailable in AWS. Current AWS IAM documentation maps GitHub claims including `repository_id`, `repository_owner_id`, `ref`, `environment`, `job_workflow_ref`, `workflow`, `actor`, `actor_id`, and `enterprise_id` onto `token.actions.githubusercontent.com:<claim>` condition keys. actiontrust will evaluate those keys when they appear. See:
+1. Match `Principal` or `NotPrincipal` against the GitHub OIDC provider ARN for the commercial partition in the MVP. Other partitions are out of scope and become `unknown` if encountered.
+2. Match `Action` or `NotAction`. The relevant action is `sts:AssumeRoleWithWebIdentity`. `sts:TagSession` is recorded when present; it does not by itself grant assumption.
+3. Evaluate `Condition` with IAM semantics.
+
+Implemented operators for the MVP matcher:
+
+- `StringEquals`, `StringNotEquals`, `StringEqualsIgnoreCase`, `StringNotEqualsIgnoreCase`
+- `StringLike`, `StringNotLike`
+- `Null`
+- The `IfExists` form of those string operators
+
+Evaluation rules, from [IAM condition operators](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_condition_operators.html) and [multiple context keys or values](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-logic-multiple-context-keys-or-values.html):
+
+- `StringEquals` and `StringLike` are case-sensitive. `StringLike` supports `*` and `?`.
+- If the condition key is absent, a positive match operator is false. A negated operator such as `StringNotEquals` or `StringNotLike` is true when the key is absent.
+- `IfExists` makes the operator true when the key is absent.
+- `Null` tests whether the key is absent.
+- Multiple condition operators in one statement are AND.
+- Multiple keys under one operator are AND.
+- Multiple values for one key under a positive operator are OR.
+- Multiple values for one key under a negated operator are NOR. The design's earlier "multiple values are always OR" statement was wrong for `StringNotEquals` and `StringNotLike`.
+- A missing `Condition` block on an Allow statement for the GitHub OIDC principal allows any token from that issuer that the provider accepts. That is a finding, not an unknown.
+- Multiple Allow statements are OR, after Deny statements are applied.
+- An unknown Deny keeps the overall result `unknown` unless an understood Deny already applies.
+
+Unsupported in the MVP matcher, and therefore `unknown` when present: `ArnLike`, `ArnEquals`, `IpAddress`, numeric and date operators, `Bool`, `ForAllValues` / `ForAnyValue`, policy variables, and any condition key the collector cannot bind to a predicted claim.
+
+GitHub's AWS guide historically said custom OIDC claims were unavailable in AWS. Current AWS IAM documentation maps GitHub claims including `repository_id`, `repository_owner_id`, `ref`, `environment`, `job_workflow_ref`, `workflow`, `actor`, `actor_id`, and `enterprise_id` onto `token.actions.githubusercontent.com:<claim>` condition keys. `event_name` is a GitHub token claim, but it is not in the AWS STS condition-key list checked on 1 January 2027. actiontrust evaluates the documented AWS keys and treats a condition on an undocumented key as `unknown`. See:
 
 - [IAM and AWS STS condition context keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html)
 - [Actions, resources, and condition keys for AWS STS](https://docs.aws.amazon.com/service-authorization/latest/reference/list_sts.html)
@@ -312,7 +370,7 @@ The matcher compares the repository's current `sub_claim_prefix` with the `sub` 
 
 IAM `StringLike` is literal. Pattern `repo:example-org/payments-api:*` does not match `repo:example-org@1001/payments-api@2002:environment:prod`, because the immutable subject inserts `@1001` before the slash. Pattern `repo:example-org/*` likewise fails to match the immutable form. Pattern `repo:example-org*` can match both forms and is treated as a broad subject.
 
-After 15 July 2026, a newly created repository that reuses a recycled name emits an immutable subject with a new repository ID. That token does not satisfy a leftover legacy `sub` for the old name. The remaining name-based risk is concentrated in repositories that still emit legacy subjects, in GHES, and in trust policies that ignore `sub` and match only `aud` or a broad wildcard.
+After 15 July 2026, a newly created repository that reuses a recycled name emits an immutable subject with a new repository ID. That token does not satisfy a leftover exact legacy `sub` for the old name. The remaining name-based risk is concentrated in repositories that still emit legacy subjects, in GHES, and in trust policies that ignore `sub` and match only `aud` or a broad wildcard.
 
 A rename or transfer after 15 July 2026 moves the original repository onto the immutable format. Trust policies that still list the old name-based subject stop matching. That is an availability finding and a security finding if operators "fix" it by widening the policy.
 
@@ -330,6 +388,8 @@ repo:example-org@1001/payments-api@2002:environment:prod
 
 Trust policy allows that exact `sub` and `aud=sts.amazonaws.com`. Match is `allow`. If `prod` has no required reviewers, a later rule still reports weak environment protection on an allowed path.
 
+If the same job is reached from `pull_request_target` and still sets `environment: prod`, the subject is still the environment subject. The trigger does not change that precedence.
+
 If the trust policy instead allows `repo:example-org/payments-api:environment:prod`, match is `deny` for this repository's current tokens, and the mismatch rule fires.
 
 ## Unknown instead of guesses
@@ -338,11 +398,13 @@ actiontrust reports `unknown` when it cannot prove allow or deny.
 
 Cases that become `unknown`:
 
-- IAM operators or keys the matcher does not implement, including `ArnLike`, `IpAddress`, `Date*` , `ForAllValues`/`ForAnyValue` set operators, and policy variables
+- IAM operators or keys the matcher does not implement
 - Conditions on claims the collector cannot predict, such as `actor` for a `workflow_dispatch` whose allowed actors are unknown
-- Unresolved workflow expressions in `environment`, `permissions`, `role-to-assume`, or trigger filters
+- A `pull_request_target` job with no environment, until the subject formula is verified
+- Unresolved workflow expressions in `environment`, `permissions`, `role-to-assume`, job `if`, or trigger filters
 - Custom `include_claim_keys` that reference claims the collector did not load
-- Missing GitHub environment, ruleset, or branch-protection data
+- Missing GitHub environment, ruleset, branch-protection, or default-permission data
+- Missing OIDC provider client IDs when the trust policy omits `aud`
 - Terraform values unknown until apply
 - Permission policies that use `NotAction`, `NotResource`, or unsupported condition keys, when ranking needs a definite class
 - Conflicting evidence, such as a live role that does not match the Terraform plan for the same ARN
@@ -358,19 +420,27 @@ MVP rules, IDs provisional:
 | ID | Rule | Typical severity before ranking |
 | --- | --- | --- |
 | AT001 | GitHub OIDC principal with missing or unconstrained `sub` | high |
-| AT002 | Missing or unconstrained `aud` | high |
+| AT002 | Missing or unconstrained `aud`, or provider client IDs broader than the workflow audience | high |
 | AT003 | `sub` wildcard broader than one repository, ref, or environment | high |
 | AT004 | Trust references a repository that is deleted, or a name that no longer matches the live repository | high |
 | AT005 | Trust uses a legacy subject while the repository emits an immutable subject, or the reverse | medium |
-| AT006 | Environment subject with no required reviewers and no equivalent protection | high |
+| AT006 | Environment subject whose environment lacks required reviewers, or allows administrator bypass, or allows self-review | high |
 | AT007 | Ref subject whose branch or tag lacks rulesets or branch protection | high |
 | AT008 | Untrusted trigger can reach a job with `id-token: write` that matches a role | high |
 | AT009 | Role trusted by GitHub OIDC but matched by no collected workflow | low |
 | AT010 | Match result is `unknown` because a condition or input is unsupported | info, unless the unknown hides a privileged role |
+| AT011 | Default-branch or environment subject can be minted by `workflow_run`, `issue_comment`, `schedule`, or an unverified `pull_request_target` path | high |
+| AT012 | Workflow grants `id-token: write` to jobs that are not the intended deploy path, and those jobs match a role | medium |
+| AT013 | Environment was auto-created by a workflow and has no protection rules | high |
+| AT014 | Trust policy uses `NotPrincipal`, `NotAction`, or a negated subject condition that widens assumption | high |
 
-AT008 includes `pull_request_target`, `workflow_run`, and `issue_comment` paths that can execute attacker-controlled workflow content or reach a privileged job. GitHub documents that `pull_request` from a fork gets a read-only token and no secrets. `pull_request_target` runs in the base repository context with secrets and a privileged token. See [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
+AT006 treats a wait timer and a deployment-branch policy as useful controls that are not substitutes for required reviewers. A branch policy limits which refs can enter the environment. It does not stop a writer who can push to an allowed branch. Administrator bypass means an admin can skip the reviewer gate. Prevent self-review matters when the same actor can both start the job and approve it.
 
-Each rule returns ID, severity, description, evidence path, and a fix hint.
+AT008 includes `pull_request_target`, `workflow_run`, and `issue_comment` paths that check out or execute attacker-controlled content and can request an OIDC token. GitHub documents that `pull_request` from a fork gets a read-only token and no secrets. `pull_request_target` runs in the base repository context with secrets and a privileged token.
+
+AT011 exists because a subject pinned to `main` can still be minted by events that run on the default branch. On AWS, the documented condition keys do not include `event_name`, so the trust policy alone cannot separate those events from a push to `main`.
+
+Each rule returns ID, severity, description, evidence path, match result, and a fix hint.
 
 ## Permission ranking
 
@@ -386,14 +456,16 @@ Classification:
 
 | Class | Rule of thumb |
 | --- | --- |
-| `admin` | `Action: *` with `Resource: *`, AdministratorAccess, or IAM write that can rewrite trust or attach admin policies |
-| `write` | Mutating actions on data or infrastructure, such as `s3:PutObject`, `ec2:RunInstances`, `iam:PassRole` without full admin |
+| `admin` | `Action: *` with `Resource: *`, AdministratorAccess, IAM write that can rewrite trust or attach admin policies, or `iam:PassRole` on `*` |
+| `write` | Mutating actions on data or infrastructure, such as `s3:PutObject` or `ec2:RunInstances`, without the admin cases above |
 | `read` | Only Get, List, Describe, and similar read APIs |
 | `unknown` | Policy document incomplete, or unsupported IAM features prevent a definite class |
 
+`iam:PassRole` on every resource is ranked `admin` because it is a common path to a more privileged role. A narrower `PassRole` stays `write` unless the passed role is collected and is itself admin.
+
 Ranking changes presentation and CI failure thresholds. It does not hide a confirmed trust bug on a read-only role. A wildcard `sub` on a read role is still a finding; it sorts below the same bug on an admin role.
 
-SCPs and RCPs are out of MVP ranking unless later collected. Their absence is noted as a ranking limitation.
+SCPs and RCPs are out of MVP ranking unless later collected. Their absence is noted as a ranking limitation. Session policies passed at assume time are also out of MVP scope; the scanner does not observe live assume calls.
 
 ## Fix generation
 
@@ -406,6 +478,7 @@ Goals:
 - Add `repository_id` and `repository_owner_id` when the policy is name-based and those IDs are known.
 - Preserve every currently intended allow path that the graph marked as the deploy path.
 - Refuse to generate a diff when the intended path is `unknown`.
+- Do not propose an `event_name` condition for AWS until that key is documented for GitHub OIDC.
 
 Example tightening for an immutable repository whose deploy job uses `environment: prod`:
 
@@ -418,7 +491,9 @@ Example tightening for an immutable repository whose deploy job uses `environmen
 
 The generator emits a unified diff against the Terraform that defined the trust policy when that source is known. For live-only roles, it emits a policy JSON patch and says that Terraform source was not found.
 
-GitHub-side fixes, such as adding required reviewers, are described in the finding text. The MVP generates Terraform for IAM trust, not GitHub settings patches.
+GitHub-side fixes, such as adding required reviewers or disabling administrator bypass, are described in the finding text. The MVP generates Terraform for IAM trust, not GitHub settings patches.
+
+A tightened environment subject still depends on environment protection. The diff does not claim the GitHub side is safe.
 
 ## CEL versus Go rules
 
@@ -440,7 +515,7 @@ Revisit CEL only if users need repo-local custom rules after the MVP.
 
 **Authoritative `sub_claim_prefix` over reconstructed subjects.** Reconstruction can drift from GitHub's template rules. The API prefix is preferred when collection is online. Offline fixtures must record the prefix explicitly.
 
-**Unknown over optimistic matching.** More noisy output, fewer false assurances. This is the correct default for an IAM tool.
+**Unknown over optimistic matching.** More noisy output, fewer false assurances. This is the correct default for an IAM tool. The unverified `pull_request_target` subject is an instance of that rule.
 
 **Go rules over CEL for MVP.** Faster to test, fewer moving parts, less friendly to custom rules. Custom rules can come later.
 
@@ -452,7 +527,7 @@ Revisit CEL only if users need repo-local custom rules after the MVP.
 
 **No token minting during scan.** Predicting claims from configuration avoids needing `id-token: write` in the scanner job. The prediction can be wrong if GitHub changes claim assembly; fixtures and the documented precedence rules are the control.
 
-**Least privilege in actiontrust's own CI.** Milestone 0 CI uses `contents: read`, SHA-pinned actions, and no cloud credentials. Later live collectors must keep that split: offline on pull requests, credentials only on trusted events.
+**Least privilege in actiontrust's own CI.** Pull-request CI uses `contents: read`, SHA-pinned actions, and no cloud credentials. Scorecard runs only on the default branch and needs `security-events: write` to upload SARIF plus `id-token: write` to publish results. That exception is limited to the Scorecard job.
 
 ## Open questions for review
 
@@ -460,7 +535,8 @@ Revisit CEL only if users need repo-local custom rules after the MVP.
 2. Is Administration-level GitHub read access acceptable for branch protection, or should rulesets plus environments be the default evidence?
 3. Should name-based trust on a repository that still emits legacy subjects be a finding even when the `sub` is otherwise exact, recommending ID conditions?
 4. How should organization-wide OIDC opt-in interact with a repository that sets `use_immutable_subject` differently?
-5. Is GCP WIF still the right fifth-week stretch, or should the immutable-subject migration helper come first?
+5. What `sub` does GitHub mint for a `pull_request_target` job that has no environment? The OIDC reference does not say, and two GitHub pages disagree about `GITHUB_REF`.
+6. Is GCP WIF still the right fifth-week stretch, or should the immutable-subject migration helper come first?
 
 ## Milestone plan
 
