@@ -4,15 +4,33 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"sort"
 	"strings"
 
 	"github.com/jakekiernan/actiontrust/internal/graph"
 )
 
-// MaxPlanBytes is the largest Terraform plan JSON the collector will read.
-// The limit keeps a hostile or accidental oversized plan from exhausting memory.
-const MaxPlanBytes = 8 << 20
+// DefaultMaxPlanBytes caps plan JSON at 64 MiB. Plan files are untrusted;
+// an unbounded read is a memory DoS. Override with WithMaxPlanBytes.
+const DefaultMaxPlanBytes int64 = 64 << 20
+
+// MaxPlanBytes is DefaultMaxPlanBytes.
+const MaxPlanBytes = DefaultMaxPlanBytes
+
+// PlanOption configures ParseTerraformPlan.
+type PlanOption func(*planOptions)
+
+type planOptions struct {
+	maxBytes int64
+}
+
+// WithMaxPlanBytes sets the plan JSON size cap in bytes. Values below 1 fail.
+func WithMaxPlanBytes(n int64) PlanOption {
+	return func(o *planOptions) {
+		o.maxBytes = n
+	}
+}
 
 type planFile struct {
 	FormatVersion  string           `json:"format_version"`
@@ -51,16 +69,31 @@ type collectedResource struct {
 	AfterUnknown map[string]json.RawMessage
 }
 
-// ParseTerraformPlan reads Terraform plan JSON and returns the AWS inventory.
-// Computed values listed in after_unknown become unknown fields. The parser
-// does not invent ARNs, policy documents, or client ID lists.
-func ParseTerraformPlan(r io.Reader) (Snapshot, error) {
-	data, err := io.ReadAll(io.LimitReader(r, MaxPlanBytes+1))
+// ParseTerraformPlan reads terraform show -json output into an AWS inventory.
+// Values listed in after_unknown stay unknown; the parser does not invent
+// ARNs, policy documents, or client IDs. Input over the size cap is rejected.
+func ParseTerraformPlan(r io.Reader, opts ...PlanOption) (Snapshot, error) {
+	cfg := planOptions{maxBytes: DefaultMaxPlanBytes}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+	if cfg.maxBytes < 1 {
+		return Snapshot{}, fmt.Errorf("max plan bytes must be positive")
+	}
+
+	reader := r
+	// LimitReader takes an int64 length; maxBytes+1 overflows at MaxInt64.
+	if cfg.maxBytes < math.MaxInt64 {
+		reader = io.LimitReader(r, cfg.maxBytes+1)
+	}
+	data, err := io.ReadAll(reader)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("read terraform plan: %w", err)
 	}
-	if len(data) > MaxPlanBytes {
-		return Snapshot{}, fmt.Errorf("terraform plan exceeds %d bytes", MaxPlanBytes)
+	if int64(len(data)) > cfg.maxBytes {
+		return Snapshot{}, fmt.Errorf("terraform plan exceeds %d bytes", cfg.maxBytes)
 	}
 
 	var plan planFile
@@ -190,19 +223,20 @@ func parseRole(res collectedResource) (graph.CloudRole, error) {
 	} else if raw, ok := res.Values["managed_policy_arns"]; ok {
 		for _, arn := range stringOrList(raw) {
 			role.Permissions.Managed = append(role.Permissions.Managed, graph.ManagedPolicy{
-				ARN:    graph.StringField{Value: arn},
-				Source: "aws_iam_role.managed_policy_arns",
-				Document: graph.PolicyDocument{
-					Unknown: true,
-					Reason:  "managed policy document was not present in the plan",
-				},
+				ARN:      graph.StringField{Value: arn},
+				Source:   "aws_iam_role.managed_policy_arns",
+				Document: unresolvedManagedPolicy(arn),
 			})
 		}
 	}
 
 	if unknownField(res, "inline_policy") {
 		role.Permissions.Unknown = true
-		role.Permissions.Reason = joinReason(role.Permissions.Reason, "inline_policy is computed")
+		if role.Permissions.Reason == "" {
+			role.Permissions.Reason = "inline_policy is computed"
+		} else {
+			role.Permissions.Reason += "; inline_policy is computed"
+		}
 	} else if raw, ok := res.Values["inline_policy"]; ok {
 		inlines, err := parseInlineBlocks(raw)
 		if err != nil {
@@ -262,9 +296,8 @@ func attachRolePolicies(
 	policiesByARN map[string]collectedResource,
 	policiesByName map[string]collectedResource,
 ) {
-	roleName := role.Name.Value
 	for _, res := range inline {
-		if !roleRefMatches(res, roleName) {
+		if !roleRefMatches(res, *role) {
 			continue
 		}
 		item := graph.InlinePolicy{
@@ -287,7 +320,7 @@ func attachRolePolicies(
 	}
 
 	for _, res := range attachments {
-		if !roleRefMatches(res, roleName) {
+		if !roleRefMatches(res, *role) {
 			continue
 		}
 		managed := graph.ManagedPolicy{
@@ -299,15 +332,7 @@ func attachRolePolicies(
 			role.Permissions.Managed = append(role.Permissions.Managed, managed)
 			continue
 		}
-		if policy, ok := policiesByARN[managed.ARN.Value]; ok {
-			managed.Name = stringField(policy, "name")
-			managed.Document = policyDocumentFromResource(policy)
-		} else {
-			managed.Document = graph.PolicyDocument{
-				Unknown: true,
-				Reason:  "managed policy document was not present in the plan",
-			}
-		}
+		resolveManagedPolicy(&managed, policiesByARN, policiesByName)
 		role.Permissions.Managed = append(role.Permissions.Managed, managed)
 	}
 
@@ -316,17 +341,52 @@ func attachRolePolicies(
 		if managed.ARN.Unknown || !managed.Document.Unknown {
 			continue
 		}
-		if policy, ok := policiesByARN[managed.ARN.Value]; ok {
+		resolveManagedPolicy(managed, policiesByARN, policiesByName)
+	}
+}
+
+func resolveManagedPolicy(
+	managed *graph.ManagedPolicy,
+	policiesByARN map[string]collectedResource,
+	policiesByName map[string]collectedResource,
+) {
+	if policy, ok := policiesByARN[managed.ARN.Value]; ok {
+		managed.Name = stringField(policy, "name")
+		managed.Document = policyDocumentFromResource(policy)
+		return
+	}
+	// An AWS managed policy ARN must not pick up a customer-managed policy
+	// that happens to share the same name.
+	if known, ok := lookupWellKnownManagedPolicy(managed.ARN.Value); ok {
+		managed.Name = graph.StringField{Value: known.Name}
+		managed.Document = unresolvedManagedPolicy(managed.ARN.Value)
+		return
+	}
+	if name := policyNameFromARN(managed.ARN.Value); name != "" {
+		if policy, ok := policiesByName[name]; ok {
 			managed.Name = stringField(policy, "name")
 			managed.Document = policyDocumentFromResource(policy)
-			continue
+			return
 		}
-		if name := policyNameFromARN(managed.ARN.Value); name != "" {
-			if policy, ok := policiesByName[name]; ok {
-				managed.Name = stringField(policy, "name")
-				managed.Document = policyDocumentFromResource(policy)
-			}
+	}
+	managed.Document = unresolvedManagedPolicy(managed.ARN.Value)
+}
+
+func unresolvedManagedPolicy(arn string) graph.PolicyDocument {
+	if known, ok := lookupWellKnownManagedPolicy(arn); ok {
+		return graph.PolicyDocument{
+			Unknown:        true,
+			PrivilegeClass: known.Class,
+			Reason: fmt.Sprintf(
+				"well-known AWS managed policy %s has privilege class %s; full document was not present in the plan and can be resolved by live AWS collection",
+				known.Name,
+				known.Class,
+			),
 		}
+	}
+	return graph.PolicyDocument{
+		Unknown: true,
+		Reason:  "managed policy document was not present in the plan; can be resolved by live AWS collection",
 	}
 }
 
@@ -345,11 +405,47 @@ func policyDocumentFromResource(res collectedResource) graph.PolicyDocument {
 	return doc
 }
 
-func roleRefMatches(res collectedResource, roleName string) bool {
-	if roleName == "" || unknownField(res, "role") {
+func roleRefMatches(res collectedResource, role graph.CloudRole) bool {
+	if unknownField(res, "role") {
 		return false
 	}
-	return knownString(res, "role") == roleName
+	ref := knownString(res, "role")
+	if ref == "" {
+		return false
+	}
+	if role.ARN.Known() && ref == role.ARN.Value {
+		return true
+	}
+	name := roleNameFromRef(ref)
+	return name != "" && role.Name.Known() && name == role.Name.Value
+}
+
+// roleNameFromRef accepts a role name or IAM role ARN. The name is the last
+// path segment: arn:aws:iam::123456789012:role/service/payments-deploy ->
+// payments-deploy. Non-role ARNs return "".
+func roleNameFromRef(ref string) string {
+	if ref == "" {
+		return ""
+	}
+	if !strings.HasPrefix(ref, "arn:") {
+		return ref
+	}
+	parts := strings.SplitN(ref, ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || parts[2] != "iam" {
+		return ""
+	}
+	const prefix = "role/"
+	if !strings.HasPrefix(parts[5], prefix) {
+		return ""
+	}
+	path := strings.TrimPrefix(parts[5], prefix)
+	if path == "" {
+		return ""
+	}
+	if i := strings.LastIndex(path, "/"); i >= 0 {
+		return path[i+1:]
+	}
+	return path
 }
 
 func stringField(res collectedResource, key string) graph.StringField {
@@ -465,11 +561,4 @@ func policyNameFromARN(arn string) string {
 		return ""
 	}
 	return arn[i+len(marker):]
-}
-
-func joinReason(existing, next string) string {
-	if existing == "" {
-		return next
-	}
-	return existing + "; " + next
 }

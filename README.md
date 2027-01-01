@@ -12,13 +12,11 @@ AWS is the first cloud target. GCP Workload Identity Federation is planned later
 
 ## Status
 
-Week 1 adds a Terraform plan JSON parser and synthetic fixtures. GitHub collection, claim matching, rules, and reports are not implemented yet. The CLI builds and prints help; it does not scan.
+The Terraform plan parser and synthetic fixtures are in. The parser links role policies by name or ARN, records privilege class for four well-known AWS managed policies, and caps plan input at 64 MiB by default. GitHub collection, matching, rules, and reports are not implemented. The CLI prints help and does not scan.
 
 - Design: [docs/design.md](docs/design.md)
 - Threat model: [docs/threat-model.md](docs/threat-model.md)
 - Fixtures: [testdata/fixtures/README.md](testdata/fixtures/README.md)
-
-The CI badge reports the default branch. The Scorecard badge appears after the Scorecard workflow has run on `main`. The license badge reads the license file on the default branch.
 
 ## Quickstart
 

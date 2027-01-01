@@ -1,8 +1,5 @@
 // Command actiontrust finds GitHub Actions OIDC trust that grants real cloud
 // permissions through weak repository, environment, or branch protections.
-//
-// Milestone 0 ships a compiling CLI stub. Collectors, graph construction,
-// rules, and reports are implemented in later milestones.
 package main
 
 import (

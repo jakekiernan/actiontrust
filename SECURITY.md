@@ -2,11 +2,11 @@
 
 ## Status
 
-actiontrust is a pre-release project. There is no supported production release yet. Milestone 0 ships design documents and a CLI stub; it does not scan live accounts.
+actiontrust is pre-release. There is no supported production release. The CLI does not scan live accounts.
 
 ## Reporting a vulnerability
 
-Please report suspected vulnerabilities privately. Do not open a public GitHub issue for a security report.
+Report suspected vulnerabilities privately. Do not open a public GitHub issue for a security report.
 
 Use GitHub private vulnerability reporting when it is enabled for this repository:
 

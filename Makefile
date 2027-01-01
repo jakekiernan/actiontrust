@@ -1,4 +1,4 @@
-# actiontrust Makefile. Collectors and rules land after milestone 0.
+# actiontrust Makefile.
 
 BIN_DIR     := bin
 BIN         := $(BIN_DIR)/actiontrust
@@ -37,10 +37,9 @@ lint:
 vuln:
 	GOTOOLCHAIN=go1.26.0 $(GO) run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
-# Offline demo placeholder. Milestone 0 has no collectors or fixtures yet.
-# Later this target must run with no network and no cloud credentials.
+# Must run with no network and no cloud credentials once scanning lands.
 demo: build
-	@echo "demo: milestone 0 skeleton only; offline fixture scan is not implemented yet"
+	@echo "demo: offline fixture scan is not implemented yet"
 	@$(BIN) --help
 
 tidy:

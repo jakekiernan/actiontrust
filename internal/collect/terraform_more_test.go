@@ -141,8 +141,8 @@ func TestParseHelpers(t *testing.T) {
 	if got := policyNameFromARN("not-an-arn"); got != "" {
 		t.Fatalf("policyNameFromARN = %q", got)
 	}
-	if got := joinReason("a", "b"); got != "a; b" {
-		t.Fatalf("joinReason = %q", got)
+	if got := roleNameFromRef("arn:aws:iam::123456789012:role/service/payments-deploy"); got != "payments-deploy" {
+		t.Fatalf("roleNameFromRef = %q", got)
 	}
 	if !containsUnknown([]any{false, map[string]any{"policy": true}}) {
 		t.Fatal("expected nested unknown")
