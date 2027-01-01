@@ -9,16 +9,17 @@ import (
 
 // Finding is one rule result.
 type Finding struct {
-	RuleID      string            `json:"rule_id"`
-	Severity    Severity          `json:"severity"`
-	Match       graph.MatchResult `json:"match"`
-	Description string            `json:"description"`
-	Fix         string            `json:"fix,omitempty"`
-	RoleARN     string            `json:"role_arn,omitempty"`
-	Workflow    string            `json:"workflow,omitempty"`
-	Job         string            `json:"job,omitempty"`
-	Evidence    string            `json:"evidence,omitempty"`
-	Reason      string            `json:"reason,omitempty"`
+	RuleID          string               `json:"rule_id"`
+	Severity        Severity             `json:"severity"`
+	Match           graph.MatchResult    `json:"match"`
+	Description     string               `json:"description"`
+	Fix             string               `json:"fix,omitempty"`
+	RoleARN         string               `json:"role_arn,omitempty"`
+	Workflow        string               `json:"workflow,omitempty"`
+	Job             string               `json:"job,omitempty"`
+	Evidence        string               `json:"evidence,omitempty"`
+	Reason          string               `json:"reason,omitempty"`
+	PermissionClass graph.PrivilegeClass `json:"permission_class,omitempty"`
 }
 
 // Evaluate runs the MVP rules over collected inventory and role matches.

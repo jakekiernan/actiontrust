@@ -117,7 +117,7 @@ Scan flow:
 4. Permission ranking orders findings by the role's permission class. Ranking does not drop a confirmed trust bug.
 5. Report writers render findings. Fix generation proposes a Terraform diff only when the intended deploy path is known.
 
-The CLI in `cmd/actiontrust` still prints help. Library callers use `internal/scan` until the Week 3 reporters land.
+`actiontrust scan --plan PATH --github-dir DIR` runs the offline path. `--format` selects text, JSON, or SARIF.
 
 ## Package boundaries
 
@@ -568,4 +568,4 @@ Revisit CEL only if users need repo-local custom rules after the MVP.
 - W5: GCP WIF or immutable-subject migration helper, demo script, blog draft
 - W6: polish
 
-GitHub collection, claim matching, and the core rules are in. Ranking, SARIF, and fix generation are next.
+Ranking, SARIF, JSON, the scan CLI, and Terraform trust diffs are in. Live AWS collection is next.

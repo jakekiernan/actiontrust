@@ -3,14 +3,20 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/jakekiernan/actiontrust/internal/report"
+	"github.com/jakekiernan/actiontrust/internal/rules"
+	"github.com/jakekiernan/actiontrust/internal/scan"
 )
 
 const (
-	exitOK    = 0
-	exitUsage = 2
+	exitOK      = 0
+	exitFinding = 1
+	exitUsage   = 2
 )
 
 const usage = `actiontrust finds over-permissive trust between GitHub Actions and cloud OIDC roles.
@@ -18,8 +24,7 @@ const usage = `actiontrust finds over-permissive trust between GitHub Actions an
 Usage:
   actiontrust [--help]
   actiontrust version
-
-Milestone 0 is a design and skeleton release. Scanning is not implemented yet.
+  actiontrust scan --plan PATH --github-dir DIR [--format text|json|sarif]
 `
 
 func main() {
@@ -30,21 +35,57 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		return writeUsage(stdout, stderr)
 	}
-	if len(args) > 1 {
-		return writeUsageError(stderr, "expected at most one argument")
-	}
-
 	switch args[0] {
 	case "-h", "--help", "help":
 		return writeUsage(stdout, stderr)
 	case "version", "--version":
-		if _, err := fmt.Fprintln(stdout, "actiontrust 0.0.0-milestone0"); err != nil {
+		if _, err := fmt.Fprintln(stdout, "actiontrust 0.0.0-dev"); err != nil {
 			return writeStderr(stderr, "actiontrust: write failed\n")
 		}
 		return exitOK
+	case "scan":
+		return runScan(args[1:], stdout, stderr)
 	default:
 		return writeUsageError(stderr, fmt.Sprintf("unknown command %q", args[0]))
 	}
+}
+
+func runScan(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	plan := fs.String("plan", "", "terraform plan JSON")
+	githubDir := fs.String("github-dir", "", "offline GitHub fixture directory")
+	format := fs.String("format", "text", "text, json, or sarif")
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
+	}
+	if *plan == "" || *githubDir == "" {
+		return writeUsageError(stderr, "scan requires --plan and --github-dir")
+	}
+	result, err := scan.Run(scan.Options{PlanPath: *plan, GitHubDir: *githubDir})
+	if err != nil {
+		return writeUsageError(stderr, err.Error())
+	}
+	doc := report.Document{Findings: result.Findings, Fixes: result.Fixes}
+	switch *format {
+	case "text":
+		err = report.WriteText(stdout, doc)
+	case "json":
+		err = report.WriteJSON(stdout, doc)
+	case "sarif":
+		err = report.WriteSARIF(stdout, doc)
+	default:
+		return writeUsageError(stderr, "format must be text, json, or sarif")
+	}
+	if err != nil {
+		return writeUsageError(stderr, err.Error())
+	}
+	for _, finding := range result.Findings {
+		if finding.Severity == rules.SeverityHigh && finding.Match == "allow" {
+			return exitFinding
+		}
+	}
+	return exitOK
 }
 
 func writeUsage(stdout, stderr io.Writer) int {
